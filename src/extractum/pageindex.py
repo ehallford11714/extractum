@@ -115,9 +115,9 @@ def split_text_pages(text: str, path: str, modality: str, *, max_chars: int = 12
     return pages
 
 
-def _sidecar_text(image: Path) -> str:
-    bits: list[str] = [image.name]
-    stem = image.with_suffix("")
+def _sidecar_text(asset: Path) -> str:
+    bits: list[str] = [asset.name]
+    stem = asset.with_suffix("")
     for ext in (".txt", ".md", ".caption", ".alt"):
         side = Path(str(stem) + ext)
         if side.is_file():
@@ -198,6 +198,23 @@ def index_file(root: Path, path: Path) -> list[Page]:
                 text=body,
                 modality="image",
                 heading=path.stem,
+            )
+        ]
+    if mod == "video":
+        side = _sidecar_text(path)
+        has_side = side.strip() != path.name
+        body = side if has_side else f"{path.name}\n[insufficient: clip not yet observed]"
+        return [
+            Page(
+                id=f"{rel}#p1",
+                path=rel,
+                page=1,
+                start=0,
+                end=0,
+                text=body,
+                modality="video",
+                heading=path.stem,
+                stance="ok" if has_side else "insufficient",
             )
         ]
     if mod == "pdf":

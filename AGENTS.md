@@ -9,7 +9,7 @@ pip install -e .
 python -m extractum --help
 ```
 
-Same Python as the MCP/IDE host. Optional: `pip install -e ".[hf]"` for local vision/SLM; `EXTRACTUM_SKIP_HF=1` to skip.
+Same Python as the MCP/IDE host. Optional: `pip install -e ".[hf]"` for local vision/SLM; `EXTRACTUM_SKIP_HF=1` to skip. `pip install -e ".[video]"` for visual physics on images and clips.
 
 ## Loop
 
@@ -21,12 +21,27 @@ Same Python as the MCP/IDE host. Optional: `pip install -e ".[hf]"` for local vi
 
 If `context.md` says `truncated=true`, also load `.extractum/context_net.md`.
 
+## Visual assets
+
+Images and clips carry a physics subgraph hung off the file node by `depicts`:
+
+```text
+world → shot → window → { camera, object → { velocity, prediction, contact }, structure, interaction }
+```
+
+- One asset in detail: `extractum visual <asset> --full`, or read `.extractum/visual/<asset>/physics.json`
+- Cite the visual node ids (`visual:<asset>:object:0`), not your reading of the thumbnail
+- Speeds are **frame fractions per second**; motion labels are **camera-relative**, predictions **image-space**
+
 ## Rules
 
 - Silent git / no vision caption → stance `insufficient` (do not invent)
 - Lit nodes are search context, not project history
 - No chaos/Lyapunov or line-level archaeology
 - Prefer frames/ids over guessing
+- Never convert visual speed to m/s or km/h — pixels carry no scale
+- `object:0` is a tracked blob, not a named thing; do not call it a person unless `human=true`
+- If `stance` is `insufficient`, say the clip was not resolvable rather than describing it anyway
 
 ## Providers
 

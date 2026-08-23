@@ -5,12 +5,22 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "extractum"
 version = "0.1.0"
-description = "Universal project ingest: search, PageIndex, morpheme RAG, domain+lit, multimodal context graph, compressed context map, and device-SLM vs cloud routing."
+description = "Universal project ingest: search, PageIndex, morpheme RAG, domain+lit, visual/video physics nets, multimodal context graph, compressed context map, and device-SLM vs cloud routing."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "ehallford11714" }]
-keywords = ["context-graph", "rag", "pageindex", "morpheme", "domain", "literature"]
+keywords = [
+  "context-graph",
+  "rag",
+  "pageindex",
+  "morpheme",
+  "domain",
+  "literature",
+  "video",
+  "physics",
+  "world-model",
+]
 classifiers = [
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
@@ -22,9 +32,10 @@ dependencies = []
 graph = ["codeevolve>=0.25.0"]
 pdf = ["pypdf>=4.0"]
 images = ["pillow>=10.0"]
+video = ["opencv-python>=4.9", "numpy>=1.26"]
 hf = ["transformers>=4.40", "torch", "huggingface_hub>=0.23", "pillow>=10.0"]
-dev = ["pytest>=7.0"]
-all = ["extractum[graph,pdf,images,hf,dev]"]
+dev = ["pytest>=7.0", "numpy>=1.26"]
+all = ["extractum[graph,pdf,images,video,hf,dev]"]
 
 [project.scripts]
 extractum = "extractum.cli:main"

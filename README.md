@@ -2,9 +2,9 @@
 
 # Extractum
 
-Native **search + context graph** for any project (code, docs, images, text). Agents load one absorbable net:
+Native **search + context graph** for any project (code, docs, images, text, **video**). Agents load one absorbable net:
 
-**`.extractum/context.md`** — complete graph (nodes, edges, families, domain, pages, morphemes, image captions, lit).
+**`.extractum/context.md`** — complete graph (nodes, edges, families, domain, pages, morphemes, image captions, **visual physics**, lit).
 
 Open **`.extractum/graph.html`** to pan/zoom the same net. Compressed summary: `.extractum/context_map.md`.
 
@@ -19,6 +19,7 @@ pip install -e .
 pip install -e ".[dev]"      # pytest
 pip install -e ".[hf]"       # local SLM / vision (transformers, torch, huggingface_hub)
 pip install -e ".[graph]"    # codeevolve>=0.25.0
+pip install -e ".[video]"    # opencv-python, numpy (visual physics)
 ```
 
 ```powershell
@@ -42,8 +43,33 @@ extractum research
 extractum graph --viz --out .extractum/context.md
 extractum map --budget 8000
 extractum viz --out .extractum/graph.html
+extractum visual assets/clip.mp4 --horizon 12
+extractum visual photo.jpg --full
 extractum providers
 ```
+
+`graph` / `map` / `viz` take `--no-visual`, `--no-video`, `--visual-max-frames N`.
+
+## Visual intelligence
+
+Images and clips are read as **scenes**, not filenames. Extractum samples frames, separates camera motion from subject motion, tracks what moves, and predicts where it goes.
+
+```text
+world → shot → window → { camera, object → { velocity, prediction, contact }, structure, interaction }
+```
+
+- **Surroundings** — 9-region spatial map, lighting, salient points
+- **Shots / cuts** — histogram-correlation boundaries, per-window timeline
+- **Camera** — consensus of background tracks (`camera.rest` / `pan` / `tilt` / `push`)
+- **Objects** — coherent-motion clusters, kinematics, `object.fall` / `rise` / `traverse` / `rest`, HOG people
+- **Prediction** — ballistic / linear / rest rollout with ground contact
+- **Interactions** — approaching, separating, co-moving pairs
+
+Per asset, Extractum writes `.extractum/visual/<asset>/physics.json` and `context_map.md`; the subgraph merges into the project net under the file node via `depicts`.
+
+Motion labels are **camera-relative**; predictions are **image-space** (where a thing lands in frame). With `altervision` installed, clips route to it; otherwise the native OpenCV path runs. Without `opencv-python`, Extractum degrades to a NumPy grid estimate and marks results `insufficient`.
+
+Walkthrough with real output: **[docs/visual.md](docs/visual.md)**.
 
 `--provider auto|openai|anthropic|grok|kimi|openrouter|custom` plus `--model`, `--api-key`, `--base-url`.
 
@@ -70,3 +96,6 @@ Azure/Google are not in CodeEvolve’s catalog, so Extractum does not invent the
 - No invented “why this line exists”
 - Image filename is not a caption (`insufficient` until a vision model or sidecar runs)
 - Lit `informed_by` / `cites` domain nodes only — never proof a file exists
+- Pixels give no metric scale: speeds are frame fractions per second, never m/s, and `g` is never asserted
+- A tracked blob is not an identity — objects stay `object:N` unless a detector names them
+- When no background majority agrees, camera and objects go `insufficient` rather than guessing

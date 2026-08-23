@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,69 @@ from extractum.paths import store_dir
 def _trim(text: str, n: int) -> str:
     t = " ".join((text or "").split())
     return t if len(t) <= n else t[: n - 1] + "…"
+
+
+def _visual_summary(
+    worlds: list[dict[str, Any]],
+    evidence: list[str],
+    claims: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Per-asset visual spine: shots, camera, objects, and predicted movement."""
+    rows: list[dict[str, Any]] = []
+    for world in worlds[:8]:
+        rel = str(world.get("path") or "")
+        cmap = world.get("context_map") or {}
+        obs = world.get("observation") or {}
+        cam = obs.get("camera") or (cmap.get("world") or {}).get("camera") or {}
+        objects = obs.get("objects") or cmap.get("objects") or []
+        anchor = next(
+            (
+                str(w.get("anchor") or "")
+                for w in [world]
+                if w.get("anchor")
+            ),
+            "",
+        )
+        spine = cmap.get("spine") or {}
+        row = {
+            "path": rel,
+            "modality": world.get("modality"),
+            "backend": world.get("backend"),
+            "frames": world.get("frames") or spine.get("frames"),
+            "duration_s": world.get("duration_s") or spine.get("duration_s"),
+            "shots": len(obs.get("shots") or cmap.get("shots") or []),
+            "windows": len(obs.get("windows") or cmap.get("windows") or []),
+            "camera": cam.get("meaning"),
+            "camera_stance": cam.get("stance"),
+            "objects": len(objects),
+            "movers": len(obs.get("movers") or []),
+            "interactions": len(obs.get("interactions") or []),
+            "predictions": [
+                {
+                    "object": p.get("object"),
+                    "mode": p.get("mode"),
+                    "events": [e.get("kind") for e in p.get("events") or []],
+                    "stance": p.get("stance"),
+                }
+                for p in (obs.get("predictions") or [])[:4]
+            ],
+            "map": f".extractum/visual/{re.sub(r'[^a-zA-Z0-9._-]+', '_', rel)[:80]}/context_map.md",
+            "stance": world.get("stance") or "insufficient",
+        }
+        rows.append(row)
+        for eid in (cmap.get("evidence") or [])[:6]:
+            evidence.append(str(eid))
+        if anchor:
+            evidence.append(anchor)
+        if rel:
+            claims.append(
+                {
+                    "claim": f"{rel} observed as {row['modality']}: {row['objects']} object(s), camera {row['camera']}",
+                    "evidence": (cmap.get("evidence") or [])[:4] or [f"file:{rel}"],
+                    "falsifier": "not observed / insufficient",
+                }
+            )
+    return rows
 
 
 def build_context_map(
@@ -24,6 +88,7 @@ def build_context_map(
     morphemes: list[dict[str, Any]] | None = None,
     graph: dict[str, Any] | None = None,
     rag: dict[str, Any] | None = None,
+    visual_worlds: list[dict[str, Any]] | None = None,
     budget: int = 8000,
     persist: bool = True,
 ) -> dict[str, Any]:
@@ -117,6 +182,7 @@ def build_context_map(
         if mid:
             evidence.append(mid)
         morph_hi.append({"id": mid, "stem": m.get("stem"), "kind": m.get("kind")})
+    visual_hi = _visual_summary(visual_worlds or [], evidence, claims)
     g_nodes = []
     for n in (graph or {}).get("nodes") or []:
         if n.get("kind") in {"domain", "type", "lit", "page", "morpheme", "image", "policy"}:
@@ -144,6 +210,19 @@ def build_context_map(
         pack_lines.append("- insufficient: no image model ran")
     for c in captions:
         pack_lines.append(f"- `{c.get('id')}` source=`{c.get('source')}` conf={c.get('confidence')} stance=`{c.get('stance')}` — {c.get('caption')}")
+    pack_lines += ["", "## visual (physics + objects)"]
+    if not visual_hi:
+        pack_lines.append("- insufficient: no images or clips observed")
+    for v in visual_hi:
+        pack_lines.append(
+            f"- `{v.get('path')}` {v.get('modality')} backend=`{v.get('backend')}` "
+            f"frames={v.get('frames')} shots={v.get('shots')} camera={v.get('camera')} "
+            f"objects={v.get('objects')} movers={v.get('movers')} interactions={v.get('interactions')}"
+        )
+        for pr in v.get("predictions") or []:
+            pack_lines.append(
+                f"  - predict `{pr.get('object')}` mode={pr.get('mode')} events={pr.get('events')} stance={pr.get('stance')}"
+            )
     pack_lines += ["", "## morphemes", ", ".join(f"{m.get('stem')}({m.get('kind')})" for m in morph_hi[:12]) or "(none)", ""]
     pack_lines.append("## lit spine (search context only)")
     if not lit_spine:
@@ -163,6 +242,7 @@ def build_context_map(
         "lit": lit_spine,
         "pages": page_hi,
         "images": captions,
+        "visual": visual_hi,
         "morphemes": morph_hi,
         "graph": g_nodes,
         "claims": claims,

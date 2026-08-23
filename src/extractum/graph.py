@@ -26,8 +26,35 @@ _KIND_FAMILY = {
     "domain": "taxon",
     "page": "context",
     "image": "context",
+    "video": "context",
     "text": "context",
     "morpheme": "flow",
+    "world": "taxon",
+    "shot": "taxon",
+    "camera": "taxon",
+    "support": "taxon",
+    "subject": "taxon",
+    "object": "taxon",
+    "structure": "taxon",
+    "lighting": "context",
+    "space": "context",
+    "window": "context",
+    "cut": "context",
+    "contact": "context",
+    "physics": "knowledge",
+    "vector": "flow",
+    "velocity": "flow",
+    "motion": "flow",
+    "feature": "flow",
+    "interaction": "flow",
+    "body": "taxon",
+    "joint": "flow",
+    "prediction": "flow",
+    "premotor": "flow",
+    "hippocampus": "context",
+    "surface": "flow",
+    "permanence": "context",
+    "audio": "flow",
     "lit": "knowledge",
     "policy": "knowledge",
     "authority": "knowledge",
@@ -164,6 +191,7 @@ def construct_graph(
     *,
     pages: list[dict[str, Any]] | None = None,
     morphemes: list[dict[str, Any]] | None = None,
+    visual_worlds: list[dict[str, Any]] | None = None,
     domain: Any = None,
     lit: dict[str, Any] | None = None,
     rag: dict[str, Any] | None = None,
@@ -182,12 +210,19 @@ def construct_graph(
         rel = path.relative_to(root).as_posix()
         mod = modality_of(path)
         nid = _nid("file", rel)
-        kind = "image" if mod == "image" else ("text" if mod in {"text", "pdf"} else "file")
+        if mod == "image":
+            kind = "image"
+        elif mod == "video":
+            kind = "video"
+        elif mod in {"text", "pdf"}:
+            kind = "text"
+        else:
+            kind = "file"
         stance = ""
         src = "fs"
         conf = None
         caption_meta: dict[str, Any] = {"modality": mod, "path": rel}
-        if mod == "image":
+        if mod in {"image", "video"}:
             page_hit = next((p for p in (pages or []) if p.get("path") == rel), None)
             if page_hit and page_hit.get("source"):
                 src = str(page_hit.get("source"))
@@ -232,7 +267,7 @@ def construct_graph(
         fnode = _nid("file", page.get("path"))
         if fnode in g.nodes:
             g.add_edge(fnode, _nid("page", pid), "contains")
-            if page.get("modality") == "image":
+            if page.get("modality") in {"image", "video"}:
                 g.add_edge(fnode, _nid("page", pid), "depicts")
                 if page.get("source"):
                     g.add_edge(fnode, _nid("page", pid), "captioned_by")
@@ -353,13 +388,36 @@ def construct_graph(
             if pid in g.nodes:
                 g.add_edge(pid, cid, "parent_of")
 
-    payload = g.to_dict(max_nodes=max_nodes)
-    payload["backend"] = "extractum"
-    payload["honesty"] = {
-        "silent_commits": "insufficient",
-        "lit_vs_files": "lit does not evidence project files",
-        "no_chaos": True,
-    }
+    def _finalize(backend: str) -> dict[str, Any]:
+        out = g.to_dict(max_nodes=None)
+        if visual_worlds:
+            from extractum.visual_intel import link_visual_worlds, merge_visual_into_graph
+
+            for world in visual_worlds:
+                rel = str(world.get("path") or "")
+                if not rel:
+                    continue
+                merge_visual_into_graph(out, rel=rel, world=world, file_node_id=_nid("file", rel))
+            link_visual_worlds(out, visual_worlds)
+        if max_nodes is not None and len(out.get("nodes") or []) > max_nodes:
+            nodes = out["nodes"][: max(1, max_nodes)]
+            keep = {n["id"] for n in nodes}
+            out["nodes"] = nodes
+            out["edges"] = [e for e in out["edges"] if e["source"] in keep and e["target"] in keep]
+            out["node_count"] = len(nodes)
+            out["edge_count"] = len(out["edges"])
+            out["truncated"] = True
+        out["backend"] = backend
+        out["honesty"] = {
+            "silent_commits": "insufficient",
+            "lit_vs_files": "lit does not evidence project files",
+            "visual_identity": "insufficient without a vision model",
+            "visual_scale": "image-normalized units only",
+            "no_chaos": True,
+        }
+        return out
+
+    payload = _finalize("extractum")
 
     if use_codeevolve:
         ce = _try_codeevolve(root, max_commits=max_commits)
@@ -375,13 +433,7 @@ def construct_graph(
                         text=str(n.get("text") or ""),
                         source="codeevolve",
                     )
-            payload = g.to_dict(max_nodes=max_nodes)
-            payload["backend"] = "codeevolve+extractum"
-            payload["honesty"] = {
-                "silent_commits": "insufficient",
-                "lit_vs_files": "lit does not evidence project files",
-                "no_chaos": True,
-            }
+            payload = _finalize("codeevolve+extractum")
         elif ce and ce.get("error"):
             payload["codeevolve_error"] = ce["error"]
 

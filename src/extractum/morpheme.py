@@ -42,7 +42,7 @@ class Morpheme:
     id: str
     surface: str
     stem: str
-    kind: str  # ident | heading | caption | phrase | label | filename
+    kind: str  # ident | heading | caption | clip | phrase | label | filename | visual.*
     weight: float = 1.0
     sources: list[str] = field(default_factory=list)
 
@@ -86,6 +86,8 @@ def extract_morphemes(
             add("heading", heading, src, 1.6)
         if mod == "image":
             add("caption", text, src, 1.8)
+        if mod == "video":
+            add("clip", text, src, 1.8)
         if mod == "code":
             add("ident", heading or Path(path).stem, src, 1.4)
             for ln in text.splitlines()[:80]:

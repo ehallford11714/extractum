@@ -12,6 +12,7 @@ from typing import Any
 from extractum.ingest import resolve_project
 from extractum.pipeline import analyze_project
 from extractum.route import list_providers
+from extractum.visual_intel import extract_visual_context
 
 
 def _print(obj: Any) -> None:
@@ -75,6 +76,19 @@ def main(argv: list[str] | None = None) -> int:
     vz.add_argument("spec", nargs="?", default=None)
     vz.add_argument("--max-nodes", type=int, default=None)
 
+    vis = sub.add_parser("visual", help="Visual context net for one image or clip")
+    vis.add_argument("asset", help="Path to an image or video file")
+    vis.add_argument("--max-frames", type=int, default=64)
+    vis.add_argument("--fps", type=float, default=8.0, help="Target sampling fps for clips")
+    vis.add_argument("--horizon", type=int, default=8, help="Predicted frames per object")
+    vis.add_argument("--budget", type=int, default=4000)
+    vis.add_argument("--full", action="store_true", help="Print the whole net, not the map")
+
+    for parser in (gr, mp, vz):
+        parser.add_argument("--no-visual", action="store_true", help="Skip image/clip physics")
+        parser.add_argument("--no-video", action="store_true", help="Skip clips, keep stills")
+        parser.add_argument("--visual-max-frames", type=int, default=64)
+
     sub.add_parser("providers", help="List local SLM + cloud providers")
 
     args = p.parse_args(argv)
@@ -94,6 +108,44 @@ def main(argv: list[str] | None = None) -> int:
     spec = _spec(args)
     if args.cmd == "ingest":
         _print(resolve_project(spec).to_dict())
+        return 0
+
+    if args.cmd == "visual":
+        asset = Path(args.asset)
+        if not asset.is_file():
+            sys.stderr.write(f"not a file: {asset}\n")
+            return 2
+        world = extract_visual_context(
+            asset,
+            rel=asset.name,
+            max_frames=int(args.max_frames),
+            target_fps=float(args.fps),
+            horizon=int(args.horizon),
+            budget=int(args.budget),
+        )
+        if args.full:
+            _print(world)
+        else:
+            cmap = world.get("context_map") or {}
+            _print(
+                {
+                    "path": world.get("path"),
+                    "modality": world.get("modality"),
+                    "backend": world.get("backend"),
+                    "frames": world.get("frames"),
+                    "duration_s": world.get("duration_s"),
+                    "nodes": (world.get("graph") or {}).get("node_count"),
+                    "edges": (world.get("graph") or {}).get("edge_count"),
+                    "spine": cmap.get("spine"),
+                    "objects": cmap.get("objects"),
+                    "predictions": [
+                        {"object": p.get("object"), "mode": p.get("mode"), "events": p.get("events")}
+                        for p in (cmap.get("predictions") or [])
+                    ],
+                    "interactions": cmap.get("interactions"),
+                    "pack_md": cmap.get("pack_md"),
+                }
+            )
         return 0
 
     query = getattr(args, "query_flag", None) or getattr(args, "query", None) or ""
@@ -117,6 +169,9 @@ def main(argv: list[str] | None = None) -> int:
         budget=int(getattr(args, "budget", 8000) or 8000),
         md_budget=getattr(args, "md_budget", None),
         max_nodes=getattr(args, "max_nodes", None),
+        visual=not bool(getattr(args, "no_visual", False)),
+        visual_video=not bool(getattr(args, "no_video", False)),
+        visual_max_frames=int(getattr(args, "visual_max_frames", 64) or 64),
         out_md=out if (out and str(out).lower().endswith(".md")) else None,
         out_html=out if (args.cmd == "viz" or (out and str(out).lower().endswith(".html"))) else None,
     )
@@ -145,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         _print(
             {
                 "map_chars": (result.get("map") or {}).get("chars"),
+                "visual": (result.get("map") or {}).get("visual"),
                 "context_md": result.get("context_md"),
                 "viz": result.get("viz"),
             }
@@ -158,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
                 "node_count": g.get("node_count"),
                 "edge_count": g.get("edge_count"),
                 "kinds": g.get("kinds"),
+                "visual": (result.get("visual") or {}).get("assets"),
                 "context_md": result.get("context_md"),
                 "viz": result.get("viz"),
             }

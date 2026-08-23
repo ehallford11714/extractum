@@ -16,6 +16,7 @@ from extractum.rag import build_rag, retrieve
 from extractum.research import expand_search_terms, research_domain
 from extractum.search import search_project, structure_index
 from extractum.vision import caption_image
+from extractum.visual_intel import analyze_visual_assets, visual_morphemes_from_world
 from extractum.viz import write_graph_html
 
 
@@ -48,6 +49,52 @@ def _apply_captions(root: Path, pages: list[dict[str, Any]], captioner: Callable
             page["heading"] = path.stem
 
 
+def _visual_page_text(world: dict[str, Any]) -> str:
+    """Searchable summary of what the pixels showed, with stances intact."""
+    obs = world.get("observation") or {}
+    cam = obs.get("camera") or {}
+    objects = obs.get("objects") or []
+    bits = [
+        f"{world.get('modality')} {world.get('frames') or ''} frames",
+        f"camera {cam.get('meaning') or 'insufficient'}",
+        f"{len(obs.get('shots') or [])} shot(s)",
+        f"{len(objects)} object(s)",
+    ]
+    for obj in objects[:6]:
+        bits.append(f"{obj.get('model')} {obj.get('meaning')}")
+    for pred in (obs.get("predictions") or [])[:4]:
+        events = ",".join(str(e.get("kind")) for e in pred.get("events") or [])
+        bits.append(f"predict {pred.get('mode')}{(' ' + events) if events else ''}")
+    for inter in (obs.get("interactions") or [])[:4]:
+        bits.append(str(inter.get("rel")))
+    for reg in ((world.get("surroundings") or {}).get("regions") or [])[:9]:
+        bits.append(str(reg.get("label")))
+    if not objects:
+        bits.append("[insufficient: no coherent motion observed]")
+    return " · ".join(b for b in bits if b)
+
+
+def _apply_visual_pages(pages: list[dict[str, Any]], worlds: list[dict[str, Any]]) -> None:
+    by_path = {p.get("path"): p for p in pages if p.get("modality") in {"image", "video"}}
+    for world in worlds:
+        page = by_path.get(world.get("path"))
+        if page is None:
+            continue
+        summary = _visual_page_text(world)
+        page["visual"] = {
+            "backend": world.get("backend"),
+            "objects": len(world.get("objects") or []),
+            "stance": world.get("stance") or "insufficient",
+        }
+        if page.get("modality") == "video" or str(page.get("stance") or "") == "insufficient":
+            page["text"] = summary
+            page["heading"] = page.get("heading") or Path(str(world.get("path"))).stem
+            page["source"] = f"visual:{world.get('backend')}"
+            page["stance"] = world.get("stance") or "insufficient"
+        else:
+            page["text"] = f"{page.get('text') or ''}\n{summary}".strip()
+
+
 def analyze_project(
     spec: str | Path,
     *,
@@ -62,6 +109,10 @@ def analyze_project(
     fetch: Callable | None = None,
     max_commits: int = 80,
     max_nodes: int | None = None,
+    visual: bool = True,
+    visual_video: bool = True,
+    visual_max_assets: int = 24,
+    visual_max_frames: int = 64,
     out_md: Path | None = None,
     out_html: Path | None = None,
 ) -> dict[str, Any]:
@@ -71,8 +122,20 @@ def analyze_project(
     index = build_pageindex(root)
     pages = list(index.get("pages") or [])
     _apply_captions(root, pages, captioner)
+    visual_worlds: list[dict[str, Any]] = []
+    if visual:
+        visual_worlds = analyze_visual_assets(
+            root,
+            max_assets=visual_max_assets,
+            max_frames=visual_max_frames,
+            include_video=visual_video,
+            persist=True,
+        )
+        _apply_visual_pages(pages, visual_worlds)
     rag_store = build_rag(root, pages=pages)
     morphemes = list(rag_store.get("morphemes") or [])
+    for world in visual_worlds:
+        morphemes.extend(visual_morphemes_from_world(world))
     domain = classify_domain(
         structure=structure,
         pages=pages,
@@ -91,6 +154,7 @@ def analyze_project(
         root,
         pages=pages,
         morphemes=morphemes,
+        visual_worlds=visual_worlds,
         domain=domain,
         lit=lit,
         rag=rag_hits,
@@ -114,6 +178,7 @@ def analyze_project(
         morphemes=morphemes,
         graph=graph,
         rag=rag_hits,
+        visual_worlds=visual_worlds,
         budget=budget,
     )
     return {
@@ -125,6 +190,23 @@ def analyze_project(
         "search": search,
         "rag": rag_hits,
         "graph": graph,
+        "visual": {
+            "world_count": len(visual_worlds),
+            "assets": [
+                {
+                    "path": w.get("path"),
+                    "modality": w.get("modality"),
+                    "backend": w.get("backend"),
+                    "frames": w.get("frames"),
+                    "duration_s": w.get("duration_s"),
+                    "objects": len(w.get("objects") or []),
+                    "shots": len(w.get("shots") or []),
+                    "stance": w.get("stance"),
+                }
+                for w in visual_worlds
+            ],
+            "worlds": visual_worlds,
+        },
         "context_md": md_paths,
         "viz": html_path,
         "map": cmap,

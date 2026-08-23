@@ -25,6 +25,7 @@ SKIP_DIRS = {
 }
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico", ".tif", ".tiff"}
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".mpg", ".mpeg", ".wmv"}
 PDF_EXT = {".pdf"}
 CODE_EXT = {
     ".py",
@@ -86,6 +87,8 @@ def modality_of(path: Path) -> str:
     ext = path.suffix.lower()
     if ext in IMAGE_EXT:
         return "image"
+    if ext in VIDEO_EXT:
+        return "video"
     if ext in PDF_EXT:
         return "pdf"
     if ext in CODE_EXT:
