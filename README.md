@@ -4,7 +4,7 @@
 
 Native **search + context graph** for any project (code, docs, images, text, **video**). Agents load one absorbable net:
 
-**`.extractum/context.md`** — complete graph (nodes, edges, families, domain, pages, morphemes, image captions, **visual physics**, lit).
+**`.extractum/context.md`** — complete graph (nodes, edges, families, domain, pages, morphemes with **provenance degrees**, image captions, **visual physics**, lit).
 
 Open **`.extractum/graph.html`** to pan/zoom the same net. Compressed summary: `.extractum/context_map.md`.
 
@@ -48,7 +48,42 @@ extractum visual photo.jpg --full
 extractum providers
 ```
 
-`graph` / `map` / `viz` take `--no-visual`, `--no-video`, `--visual-max-frames N`.
+`graph` / `map` / `viz` take `--no-visual`, `--no-video`, `--visual-max-frames N`, `--no-enrich`.
+
+## Provenance degrees
+
+Every morpheme records **how far it sits from the asset it describes**, the rule that built it, and what it does not establish.
+
+| Degree | Label | Meaning |
+| --- | --- | --- |
+| 0 | `observed` | read directly off the asset |
+| 1 | `derived` | computed from an observation by a fixed rule |
+| 2 | `attributed` | stated about the asset by another source |
+| 3 | `external` | carried in from outside the project |
+| — | `insufficient` | nothing observed supports this |
+
+```text
+`class` (ident): derived (degree 1) — tokenized a declaration line from source text
+read from the file; a single source, so nothing corroborates it.
+A declaration proves the name exists, not what it is for.
+```
+
+Corroboration counts distinct **files**, not repeats — one source ten times is still one source.
+
+### Second pass
+
+Records that come back `insufficient` are revisited once the whole project is indexed, because prose elsewhere may already describe an asset that could not be read alone:
+
+```text
+- second pass: resolved=2 unresolved=1
+  - resolved `assets/dash.png` via link in `README.md#L1-9`
+  - resolved `assets/flow.png` via alt in `README.md#L1-9`
+  - insufficient `assets/orphan.png` — no vision model ran and nothing in the project describes this image
+```
+
+Resolved assets become `attributed`, never `observed` — an author described the image; the pixels still were not read. Whatever stays unresolved gains a **reason**, so the gap is actionable rather than silent.
+
+Walkthrough: **[docs/provenance.md](docs/provenance.md)**.
 
 ## Visual intelligence
 
@@ -94,7 +129,10 @@ Azure/Google are not in CodeEvolve’s catalog, so Extractum does not invent the
 
 - No chaos/Lyapunov claims
 - No invented “why this line exists”
-- Image filename is not a caption (`insufficient` until a vision model or sidecar runs)
+- Image filename is not a caption (`insufficient` until a vision model, sidecar, or project prose describes it)
+- Frequency is not evidence — a morpheme whose every source is unresolved stays `insufficient`
+- A resolved caption is `attributed`, never `observed`; the pixels were not read
+- Unresolved records carry a stated reason, never a silent gap
 - Lit `informed_by` / `cites` domain nodes only — never proof a file exists
 - Pixels give no metric scale: speeds are frame fractions per second, never m/s, and `g` is never asserted
 - A tracked blob is not an identity — objects stay `object:N` unless a detector names them

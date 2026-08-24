@@ -769,7 +769,7 @@ def visual_morphemes_from_world(world: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
 
-    def add(kind: str, stem: str, weight: float = 1.0) -> None:
+    def add(kind: str, stem: str, weight: float = 1.0, *, rule: str = "visual.measure") -> None:
         stem = re.sub(r"[^a-z0-9_]+", "_", str(stem).strip().lower()).strip("_")
         if not stem or len(stem) < 2 or (kind, stem) in seen:
             return
@@ -782,13 +782,14 @@ def visual_morphemes_from_world(world: dict[str, Any]) -> list[dict[str, Any]]:
                 "kind": f"visual.{kind}",
                 "weight": weight,
                 "sources": [src],
+                "rules": [rule],
             }
         )
 
     cmap = world.get("context_map") or {}
     obs = world.get("observation") or {}
     modality = str(world.get("modality") or "")
-    add("modality", modality, 2.2)
+    add("modality", modality, 2.2, rule="visual.decode")
 
     cam = (obs.get("camera") or (cmap.get("world") or {}).get("camera") or {})
     meaning = str(cam.get("meaning") or "")
@@ -806,7 +807,9 @@ def visual_morphemes_from_world(world: dict[str, Any]) -> list[dict[str, Any]]:
         add("object", str(obj.get("model") or "rigid"), 1.6)
         add("motion", str(obj.get("meaning") or ""), 1.5)
         if obj.get("supported"):
-            add("contact", "ground_supported", 1.2)
+            # Support is measured against an assumed ground plane, so the
+            # morpheme inherits the prior rather than the measurement.
+            add("contact", "ground_supported", 1.2, rule="visual.prior")
         if obj.get("independent"):
             add("motion", "independent_of_camera", 1.2)
         state = (obj.get("permanence") or {}).get("state")
@@ -816,7 +819,8 @@ def visual_morphemes_from_world(world: dict[str, Any]) -> list[dict[str, Any]]:
     for pred in obs.get("predictions") or []:
         add("prediction", str(pred.get("mode") or ""), 1.4)
         for ev in pred.get("events") or []:
-            add("event", str(ev.get("kind") or ""), 1.3)
+            rule = "visual.prior" if ev.get("kind") == "ground_contact" else "visual.measure"
+            add("event", str(ev.get("kind") or ""), 1.3, rule=rule)
 
     for inter in obs.get("interactions") or []:
         add("interaction", str(inter.get("rel") or ""), 1.3)

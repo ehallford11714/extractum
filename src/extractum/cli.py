@@ -88,6 +88,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.add_argument("--no-visual", action="store_true", help="Skip image/clip physics")
         parser.add_argument("--no-video", action="store_true", help="Skip clips, keep stills")
         parser.add_argument("--visual-max-frames", type=int, default=64)
+        parser.add_argument(
+            "--no-enrich",
+            action="store_true",
+            help="Skip the second pass over insufficient records",
+        )
 
     sub.add_parser("providers", help="List local SLM + cloud providers")
 
@@ -169,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         budget=int(getattr(args, "budget", 8000) or 8000),
         md_budget=getattr(args, "md_budget", None),
         max_nodes=getattr(args, "max_nodes", None),
+        enrich=not bool(getattr(args, "no_enrich", False)),
         visual=not bool(getattr(args, "no_visual", False)),
         visual_video=not bool(getattr(args, "no_video", False)),
         visual_max_frames=int(getattr(args, "visual_max_frames", 64) or 64),

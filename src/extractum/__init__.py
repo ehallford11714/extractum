@@ -3,11 +3,13 @@
 from extractum.__version__ import __version__
 from extractum.context_map import build_context_map
 from extractum.domain import classify_domain
+from extractum.enrich import collect_references, second_pass
 from extractum.graph import construct_graph
 from extractum.ingest import resolve_project
 from extractum.markdown import render_context_md, write_context_md
 from extractum.pageindex import build_pageindex, search_pages
 from extractum.pipeline import analyze_project
+from extractum.provenance import annotate_morphemes, degree_histogram, describe
 from extractum.rag import retrieve as rag_retrieve
 from extractum.research import research_domain
 from extractum.route import list_providers, resolve_endpoint
@@ -26,10 +28,14 @@ __all__ = [
     "analyze_clip",
     "analyze_project",
     "analyze_visual_assets",
+    "annotate_morphemes",
     "build_context_map",
     "build_pageindex",
     "classify_domain",
+    "collect_references",
     "construct_graph",
+    "degree_histogram",
+    "describe",
     "extract_visual_context",
     "list_providers",
     "predict_object",
@@ -41,6 +47,7 @@ __all__ = [
     "resolve_endpoint",
     "resolve_project",
     "search_pages",
+    "second_pass",
     "surroundings_map",
     "visual_morphemes_from_world",
     "write_context_md",

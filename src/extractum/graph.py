@@ -262,7 +262,12 @@ def construct_graph(
             source=str(page.get("source") or "pageindex"),
             confidence=page.get("confidence"),
             stance=str(page.get("stance") or ""),
-            meta={"path": page.get("path"), "modality": page.get("modality")},
+            meta={
+                "path": page.get("path"),
+                "modality": page.get("modality"),
+                "enrichment": page.get("enrichment"),
+                "provenance": page.get("provenance"),
+            },
         )
         fnode = _nid("file", page.get("path"))
         if fnode in g.nodes:
@@ -286,14 +291,23 @@ def construct_graph(
         mid = str(m.get("id") or "")
         if not mid:
             continue
+        prov = m.get("provenance") or {}
         g.add_node(
             mid,
             "morpheme",
             family="flow",
             label=str(m.get("stem") or mid),
-            text=str(m.get("kind") or ""),
-            source="rag",
-            meta={"weight": m.get("weight")},
+            text=str(prov.get("explanation") or m.get("kind") or ""),
+            source=str(prov.get("label") or "rag"),
+            stance=str(prov.get("stance") or ""),
+            meta={
+                "weight": m.get("weight"),
+                "kind": m.get("kind"),
+                "degree": prov.get("degree"),
+                "rules": prov.get("rules"),
+                "corroboration": prov.get("corroboration"),
+                "explanation": prov.get("explanation"),
+            },
         )
         for src in m.get("sources") or []:
             pn = _nid("page", src)

@@ -78,6 +78,24 @@ def _visual_summary(
     return rows
 
 
+def _provenance_summary(
+    morphemes: list[dict[str, Any]],
+    enrichment: dict[str, Any],
+) -> dict[str, Any]:
+    """What the vocabulary rests on, and what the second pass could not save."""
+    from extractum.provenance import DEGREE_MEANING, degree_histogram
+
+    hist = degree_histogram(morphemes)
+    return {
+        "degrees": hist,
+        "meaning": {k: v for k, v in DEGREE_MEANING.items() if k in hist},
+        "resolved": list(enrichment.get("resolved") or [])[:8],
+        "unresolved": list(enrichment.get("unresolved") or [])[:8],
+        "resolved_count": enrichment.get("resolved_count") or 0,
+        "unresolved_count": enrichment.get("unresolved_count") or 0,
+    }
+
+
 def build_context_map(
     *,
     root: Path,
@@ -89,6 +107,7 @@ def build_context_map(
     graph: dict[str, Any] | None = None,
     rag: dict[str, Any] | None = None,
     visual_worlds: list[dict[str, Any]] | None = None,
+    enrichment: dict[str, Any] | None = None,
     budget: int = 8000,
     persist: bool = True,
 ) -> dict[str, Any]:
@@ -181,7 +200,19 @@ def build_context_map(
         mid = str(m.get("id") or "")
         if mid:
             evidence.append(mid)
-        morph_hi.append({"id": mid, "stem": m.get("stem"), "kind": m.get("kind")})
+        prov = m.get("provenance") or {}
+        morph_hi.append(
+            {
+                "id": mid,
+                "stem": m.get("stem"),
+                "kind": m.get("kind"),
+                "degree": prov.get("degree"),
+                "label": prov.get("label"),
+                "corroboration": prov.get("corroboration"),
+                "explanation": prov.get("explanation"),
+            }
+        )
+    prov_block = _provenance_summary(morphemes or [], enrichment or {})
     visual_hi = _visual_summary(visual_worlds or [], evidence, claims)
     g_nodes = []
     for n in (graph or {}).get("nodes") or []:
@@ -223,7 +254,33 @@ def build_context_map(
             pack_lines.append(
                 f"  - predict `{pr.get('object')}` mode={pr.get('mode')} events={pr.get('events')} stance={pr.get('stance')}"
             )
-    pack_lines += ["", "## morphemes", ", ".join(f"{m.get('stem')}({m.get('kind')})" for m in morph_hi[:12]) or "(none)", ""]
+    pack_lines += [
+        "",
+        "## morphemes (degree = steps from the asset; 0 observed → 3 external)",
+        ", ".join(
+            f"{m.get('stem')}({m.get('kind')}/d{m.get('degree') if m.get('degree') is not None else '-'})"
+            for m in morph_hi[:12]
+        )
+        or "(none)",
+        "",
+    ]
+    for m in morph_hi[:6]:
+        if m.get("explanation"):
+            pack_lines.append(f"- {m['explanation']}")
+    pack_lines += ["", "## provenance"]
+    pack_lines.append(
+        "- degrees: "
+        + (", ".join(f"{k}={v}" for k, v in (prov_block.get("degrees") or {}).items()) or "(none)")
+    )
+    pack_lines.append(
+        f"- second pass: resolved={prov_block.get('resolved_count')} "
+        f"unresolved={prov_block.get('unresolved_count')}"
+    )
+    for row in (prov_block.get("resolved") or [])[:4]:
+        pack_lines.append(f"  - resolved `{row.get('path')}` via {row.get('form')} in `{row.get('via')}`")
+    for row in (prov_block.get("unresolved") or [])[:4]:
+        pack_lines.append(f"  - insufficient `{row.get('path')}` — {row.get('reason')}")
+    pack_lines.append("")
     pack_lines.append("## lit spine (search context only)")
     if not lit_spine:
         pack_lines.append("- insufficient: no literature fetched")
@@ -244,6 +301,7 @@ def build_context_map(
         "images": captions,
         "visual": visual_hi,
         "morphemes": morph_hi,
+        "provenance": prov_block,
         "graph": g_nodes,
         "claims": claims,
         "evidence": list(dict.fromkeys(evidence))[:80],

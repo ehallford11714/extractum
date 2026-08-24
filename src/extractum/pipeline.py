@@ -7,11 +7,13 @@ from typing import Any, Callable
 
 from extractum.context_map import build_context_map
 from extractum.domain import classify_domain
+from extractum.enrich import second_pass
 from extractum.graph import construct_graph
 from extractum.ingest import resolve_project
 from extractum.markdown import write_context_md
 from extractum.pageindex import build_pageindex
 from extractum.paths import IMAGE_EXT, read_text, walk_files
+from extractum.provenance import annotate_morphemes, degree_histogram
 from extractum.rag import build_rag, retrieve
 from extractum.research import expand_search_terms, research_domain
 from extractum.search import search_project, structure_index
@@ -74,6 +76,17 @@ def _visual_page_text(world: dict[str, Any]) -> str:
     return " · ".join(b for b in bits if b)
 
 
+def _no_second_pass() -> dict[str, Any]:
+    return {
+        "resolved": [],
+        "unresolved": [],
+        "resolved_count": 0,
+        "unresolved_count": 0,
+        "references_seen": 0,
+        "skipped": True,
+    }
+
+
 def _apply_visual_pages(pages: list[dict[str, Any]], worlds: list[dict[str, Any]]) -> None:
     by_path = {p.get("path"): p for p in pages if p.get("modality") in {"image", "video"}}
     for world in worlds:
@@ -109,6 +122,7 @@ def analyze_project(
     fetch: Callable | None = None,
     max_commits: int = 80,
     max_nodes: int | None = None,
+    enrich: bool = True,
     visual: bool = True,
     visual_video: bool = True,
     visual_max_assets: int = 24,
@@ -132,10 +146,14 @@ def analyze_project(
             persist=True,
         )
         _apply_visual_pages(pages, visual_worlds)
+    # Run before RAG: a page the second pass resolves should contribute its
+    # morphemes like any other, rather than being indexed as a dead end.
+    enrichment = second_pass(pages, visual_worlds=visual_worlds) if enrich else _no_second_pass()
     rag_store = build_rag(root, pages=pages)
     morphemes = list(rag_store.get("morphemes") or [])
     for world in visual_worlds:
         morphemes.extend(visual_morphemes_from_world(world))
+    morphemes = annotate_morphemes(morphemes, pages)
     domain = classify_domain(
         structure=structure,
         pages=pages,
@@ -179,12 +197,18 @@ def analyze_project(
         graph=graph,
         rag=rag_hits,
         visual_worlds=visual_worlds,
+        enrichment=enrichment,
         budget=budget,
     )
     return {
         "project": ref.to_dict(),
         "structure": structure,
         "pageindex": {"page_count": len(pages)},
+        "enrichment": enrichment,
+        "provenance": {
+            "degrees": degree_histogram(morphemes),
+            "morpheme_count": len(morphemes),
+        },
         "domain": domain.to_dict(),
         "lit": {"record_count": len(lit.get("records") or []), "stance": lit.get("stance")},
         "search": search,

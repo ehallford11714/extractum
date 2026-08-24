@@ -33,9 +33,24 @@ world → shot → window → { camera, object → { velocity, prediction, conta
 - Cite the visual node ids (`visual:<asset>:object:0`), not your reading of the thumbnail
 - Speeds are **frame fractions per second**; motion labels are **camera-relative**, predictions **image-space**
 
+## Provenance
+
+Every morpheme carries `degree` (steps from the asset), `rules` (what built it), `corroboration` (distinct files), and a semantic `explanation`.
+
+```text
+0 observed · 1 derived · 2 attributed · 3 external · insufficient
+```
+
+- Weigh a claim by its degree, and say the degree when the answer depends on it
+- `corroboration: 1` means nothing independent backs it — do not present it as settled
+- Read the caveat: a declaration proves a name exists, not what it is for
+- The second pass reports `resolved` (with the reference used) and `unresolved` (with a reason); quote the reason rather than guessing around the gap
+
 ## Rules
 
 - Silent git / no vision caption → stance `insufficient` (do not invent)
+- Frequency is not evidence — do not promote a morpheme because it recurs
+- A caption resolved from project prose is `attributed`; do not report it as seen
 - Lit nodes are search context, not project history
 - No chaos/Lyapunov or line-level archaeology
 - Prefer frames/ids over guessing
