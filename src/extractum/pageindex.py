@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
-from extractum.embed import score_text, tokenize
-from extractum.paths import IMAGE_EXT, SIDECAR_EXT, modality_of, read_text, store_dir, walk_files
+from extractum.embed import score_text
+from extractum.filetypes import archive_listing, describe, notebook_text, office_text, sniff
+from extractum.paths import (
+    OPAQUE_MODALITIES,
+    modality_of,
+    read_text,
+    scan_tree,
+    store_dir,
+)
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+)$")
 _CODE_HEAD = re.compile(r"^\s*(def|class|function|export|pub|fn|interface|type)\s+")
@@ -28,6 +36,7 @@ class Page:
     source: str = "pageindex"
     stance: str = ""
     confidence: float | None = None
+    reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -44,6 +53,7 @@ class Page:
             "source": self.source,
             "stance": self.stance,
             "confidence": self.confidence,
+            "reason": self.reason,
         }
 
 
@@ -198,6 +208,8 @@ def index_file(root: Path, path: Path) -> list[Page]:
                 text=body,
                 modality="image",
                 heading=path.stem,
+                stance="ok" if stance_note else "insufficient",
+                reason="" if stance_note else "no caption was written beside this image",
             )
         ]
     if mod == "video":
@@ -215,12 +227,14 @@ def index_file(root: Path, path: Path) -> list[Page]:
                 modality="video",
                 heading=path.stem,
                 stance="ok" if has_side else "insufficient",
+                reason="" if has_side else "the clip was not observed",
             )
         ]
     if mod == "pdf":
         return _pdf_pages(path, rel)
-    body = read_text(path)
-    if body is None:
+
+    ft = sniff(path)
+    if ft.fmt == "empty":
         return [
             Page(
                 id=f"{rel}#p1",
@@ -228,21 +242,95 @@ def index_file(root: Path, path: Path) -> list[Page]:
                 page=1,
                 start=0,
                 end=0,
-                text=path.name,
-                modality=mod,
-                heading=path.name,
+                text=f"{path.name}\n[insufficient: file is empty]",
+                modality=ft.modality,
+                heading=path.stem,
+                source="filetype",
+                stance="insufficient",
+                reason="the file is empty",
             )
         ]
-    return split_text_pages(body, rel, mod)
+
+    if ft.modality == "notebook":
+        body = notebook_text(path)
+        if body:
+            return split_text_pages(body, rel, "notebook")
+
+    if ft.modality == "office":
+        body = office_text(path, ft.fmt)
+        if body:
+            pages = split_text_pages(body, rel, "office")
+            for page in pages:
+                page.source = f"container:{ft.fmt}"
+            return pages
+        return [_opaque_page(path, rel, ft)]
+
+    if ft.modality == "archive":
+        members = archive_listing(path)
+        return [_opaque_page(path, rel, ft, members=members)]
+
+    if ft.binary or ft.modality in OPAQUE_MODALITIES:
+        return [_opaque_page(path, rel, ft)]
+
+    body = read_text(path)
+    if body is None:
+        return [_opaque_page(path, rel, ft)]
+    return split_text_pages(body, rel, ft.modality if ft.modality != "other" else mod)
 
 
-def build_pageindex(root: Path, *, max_files: int = 800, persist: bool = True) -> dict[str, Any]:
+def _opaque_page(path: Path, rel: str, ft: Any, *, members: list[str] | None = None) -> Page:
+    """A file whose bytes were typed and measured but whose contents were not read.
+
+    Indexing the filename as though it were content is the failure this
+    avoids: the page states the format, size, and structure that really were
+    observed, and marks the reading itself insufficient.
+    """
+    return Page(
+        id=f"{rel}#p1",
+        path=rel,
+        page=1,
+        start=0,
+        end=0,
+        text=describe(path, ft, members=members),
+        modality=ft.modality,
+        heading=path.name,
+        source=f"filetype:{ft.source}",
+        stance="insufficient",
+        reason=f"{ft.fmt} carries no text to read",
+    )
+
+
+def build_pageindex(
+    root: Path,
+    *,
+    max_files: int = 20000,
+    persist: bool = True,
+) -> dict[str, Any]:
+    scan = scan_tree(root, max_files=max_files)
     pages: list[Page] = []
-    for path in walk_files(root, max_files=max_files):
-        pages.extend(index_file(root, path))
+    modalities: Counter[str] = Counter()
+    formats: Counter[str] = Counter()
+    unreadable: list[str] = list(scan.unreadable)
+    for path in scan.files:
+        try:
+            produced = index_file(root, path)
+        except Exception:
+            # One unreadable file must not blank the rest of the scan.
+            unreadable.append(path.relative_to(root).as_posix())
+            continue
+        pages.extend(produced)
+        for page in produced[:1]:
+            modalities[page.modality] += 1
+        formats[Path(path).suffix.lower() or "(none)"] += 1
     payload = {
         "root": str(root),
         "page_count": len(pages),
+        "file_count": len(scan.files),
+        "truncated": scan.truncated,
+        "total_seen": scan.total_seen,
+        "unreadable": unreadable[:20],
+        "modalities": dict(modalities.most_common()),
+        "extensions": dict(formats.most_common(40)),
         "pages": [p.to_dict() for p in pages],
     }
     if persist:

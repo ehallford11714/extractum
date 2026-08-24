@@ -206,11 +206,22 @@ def second_pass(
 
 
 def _first_pass_reason(page: dict[str, Any]) -> str:
+    """Why this stayed insufficient, in the first pass's own words where it has them.
+
+    The indexer knows exactly what it hit — an empty file, a format with no
+    text, a missing caption — so restating that beats a generic apology.
+    """
+    nothing_describes = "and nothing in the project describes it"
+    recorded = str(page.get("reason") or "").strip()
+    if recorded:
+        if recorded == "the file is empty":
+            return recorded
+        return f"{recorded} {nothing_describes}"
     mod = str(page.get("modality") or "")
     if mod == "image":
-        return "no vision model ran and nothing in the project describes this image"
+        return f"no vision model ran {nothing_describes}"
     if mod == "video":
-        return "the clip was not resolvable and nothing in the project describes it"
+        return f"the clip was not resolvable {nothing_describes}"
     if not str(page.get("text") or "").strip():
         return "the file is empty"
     return "no source in the index supports a reading of this page"

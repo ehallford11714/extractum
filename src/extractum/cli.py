@@ -85,6 +85,12 @@ def main(argv: list[str] | None = None) -> int:
     vis.add_argument("--full", action="store_true", help="Print the whole net, not the map")
 
     for parser in (gr, mp, vz):
+        parser.add_argument(
+            "--max-files",
+            type=int,
+            default=20000,
+            help="Cap the scan; truncation is always reported, never silent",
+        )
         parser.add_argument("--no-visual", action="store_true", help="Skip image/clip physics")
         parser.add_argument("--no-video", action="store_true", help="Skip clips, keep stills")
         parser.add_argument("--visual-max-frames", type=int, default=64)
@@ -174,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         budget=int(getattr(args, "budget", 8000) or 8000),
         md_budget=getattr(args, "md_budget", None),
         max_nodes=getattr(args, "max_nodes", None),
+        max_files=int(getattr(args, "max_files", 20000) or 20000),
         enrich=not bool(getattr(args, "no_enrich", False)),
         visual=not bool(getattr(args, "no_visual", False)),
         visual_video=not bool(getattr(args, "no_video", False)),
@@ -206,6 +213,9 @@ def main(argv: list[str] | None = None) -> int:
         _print(
             {
                 "map_chars": (result.get("map") or {}).get("chars"),
+                "coverage": result.get("coverage"),
+                "enrichment": result.get("enrichment"),
+                "provenance": result.get("provenance"),
                 "visual": (result.get("map") or {}).get("visual"),
                 "context_md": result.get("context_md"),
                 "viz": result.get("viz"),
@@ -220,6 +230,7 @@ def main(argv: list[str] | None = None) -> int:
                 "node_count": g.get("node_count"),
                 "edge_count": g.get("edge_count"),
                 "kinds": g.get("kinds"),
+                "coverage": result.get("coverage"),
                 "visual": (result.get("visual") or {}).get("assets"),
                 "context_md": result.get("context_md"),
                 "viz": result.get("viz"),

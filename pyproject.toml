@@ -29,6 +29,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
+# Notebooks, office documents, and archives are read with the standard library.
 graph = ["codeevolve>=0.25.0"]
 pdf = ["pypdf>=4.0"]
 images = ["pillow>=10.0"]

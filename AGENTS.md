@@ -33,6 +33,14 @@ world → shot → window → { camera, object → { velocity, prediction, conta
 - Cite the visual node ids (`visual:<asset>:object:0`), not your reading of the thumbnail
 - Speeds are **frame fractions per second**; motion labels are **camera-relative**, predictions **image-space**
 
+## Coverage
+
+The scan reaches every file type. `map.coverage` reports, per modality, how many files were `read` versus `opaque`.
+
+- Check `truncated` before claiming anything about the whole tree
+- An `opaque` file has a real type and size but no text; do not describe its contents
+- `extension_mismatch` means the bytes disagree with the name — trust the bytes
+
 ## Provenance
 
 Every morpheme carries `degree` (steps from the asset), `rules` (what built it), `corroboration` (distinct files), and a semantic `explanation`.

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from extractum.embed import tokenize
-from extractum.paths import modality_of, read_text, walk_files
+from extractum.paths import modality_of, read_text, scan_tree, walk_files
 
 
 @dataclass
@@ -28,20 +28,29 @@ class SearchHit:
         }
 
 
-def structure_index(root: Path, *, max_files: int = 2000) -> dict[str, Any]:
-    files = walk_files(root, max_files=max_files)
+def structure_index(root: Path, *, max_files: int = 20000) -> dict[str, Any]:
+    scan = scan_tree(root, max_files=max_files)
     mods: dict[str, int] = {}
     exts: dict[str, int] = {}
-    for p in files:
+    total_bytes = 0
+    for p in scan.files:
         m = modality_of(p)
         mods[m] = mods.get(m, 0) + 1
         ext = p.suffix.lower() or "(none)"
         exts[ext] = exts.get(ext, 0) + 1
+        try:
+            total_bytes += p.stat().st_size
+        except OSError:
+            pass
     return {
-        "file_count": len(files),
+        "file_count": len(scan.files),
+        "total_bytes": total_bytes,
+        "truncated": scan.truncated,
+        "total_seen": scan.total_seen,
+        "skipped_dirs": scan.skipped_dirs,
         "modalities": dict(sorted(mods.items(), key=lambda x: -x[1])),
         "extensions": dict(sorted(exts.items(), key=lambda x: -x[1])[:24]),
-        "top_paths": [p.relative_to(root).as_posix() for p in files[:40]],
+        "top_paths": [p.relative_to(root).as_posix() for p in scan.files[:40]],
     }
 
 

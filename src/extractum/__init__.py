@@ -4,6 +4,7 @@ from extractum.__version__ import __version__
 from extractum.context_map import build_context_map
 from extractum.domain import classify_domain
 from extractum.enrich import collect_references, second_pass
+from extractum.filetypes import archive_listing, notebook_text, office_text, sniff
 from extractum.graph import construct_graph
 from extractum.ingest import resolve_project
 from extractum.markdown import render_context_md, write_context_md
@@ -29,6 +30,7 @@ __all__ = [
     "analyze_project",
     "analyze_visual_assets",
     "annotate_morphemes",
+    "archive_listing",
     "build_context_map",
     "build_pageindex",
     "classify_domain",
@@ -38,6 +40,8 @@ __all__ = [
     "describe",
     "extract_visual_context",
     "list_providers",
+    "notebook_text",
+    "office_text",
     "predict_object",
     "probe_video",
     "rag_retrieve",
@@ -48,6 +52,7 @@ __all__ = [
     "resolve_project",
     "search_pages",
     "second_pass",
+    "sniff",
     "surroundings_map",
     "visual_morphemes_from_world",
     "write_context_md",

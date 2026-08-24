@@ -2,7 +2,7 @@
 
 # Extractum
 
-Native **search + context graph** for any project (code, docs, images, text, **video**). Agents load one absorbable net:
+Native **search + context graph** for any project — **every file type** in the tree (code, docs, notebooks, office documents, images, video, archives, data, binaries). Agents load one absorbable net:
 
 **`.extractum/context.md`** — complete graph (nodes, edges, families, domain, pages, morphemes with **provenance degrees**, image captions, **visual physics**, lit).
 
@@ -48,7 +48,50 @@ extractum visual photo.jpg --full
 extractum providers
 ```
 
-`graph` / `map` / `viz` take `--no-visual`, `--no-video`, `--visual-max-frames N`, `--no-enrich`.
+`graph` / `map` / `viz` take `--max-files N`, `--no-visual`, `--no-video`, `--visual-max-frames N`, `--no-enrich`.
+
+## Whole-directory scan
+
+Every file under the root is indexed, **including the ones that cannot be read**. A map listing only the files it understood looks complete while hiding the rest.
+
+| Modality | Read as |
+| --- | --- |
+| `code`, `text`, `pdf` | text, split at declarations or headings |
+| `notebook` (`.ipynb`) | markdown + code cells |
+| `office` (`.docx .pptx .xlsx .odt`) | text runs — no extra dependency |
+| `image`, `video` | caption + visual physics |
+| `archive` (`.zip .tar .whl`) | member listing |
+| `audio`, `data`, `model`, `font`, `binary` | typed and measured only |
+
+Files are typed by **magic number first**, so an extensionless blob lands in the right modality and a mislabeled one is reported rather than followed:
+
+```text
+mislabeled.txt
+png image · 108B · extension says .txt, bytes say png
+[insufficient: png carries no text to read]
+```
+
+Opaque files record the format, size, and structure that really were observed — never the filename as a stand-in for content:
+
+```text
+release.zip
+zip archive · 208B · 2 member(s): bin/tool, LICENSE
+[insufficient: zip carries no text to read]
+```
+
+The map reports coverage per modality, so you can see how much of the tree reached the graph:
+
+```text
+## coverage (every file, including the unreadable ones)
+- files: 42 indexed / 42 seen
+- readable: 34  opaque: 8
+  - code: 28 file(s), 28 read, 0 opaque
+  - archive: 1 file(s), 0 read, 1 opaque
+```
+
+Truncation is never silent — a capped scan says `[TRUNCATED — raise --max-files]`.
+
+Walkthrough: **[docs/scanning.md](docs/scanning.md)**.
 
 ## Provenance degrees
 
@@ -133,6 +176,8 @@ Azure/Google are not in CodeEvolve’s catalog, so Extractum does not invent the
 - Frequency is not evidence — a morpheme whose every source is unresolved stays `insufficient`
 - A resolved caption is `attributed`, never `observed`; the pixels were not read
 - Unresolved records carry a stated reason, never a silent gap
+- An unreadable file records its format and size, never its filename as content
+- A truncated scan says so; coverage counts opaque files rather than dropping them
 - Lit `informed_by` / `cites` domain nodes only — never proof a file exists
 - Pixels give no metric scale: speeds are frame fractions per second, never m/s, and `g` is never asserted
 - A tracked blob is not an identity — objects stay `object:N` unless a detector names them

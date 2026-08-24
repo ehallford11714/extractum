@@ -78,6 +78,44 @@ def _visual_summary(
     return rows
 
 
+def _coverage(
+    structure: dict[str, Any],
+    pages: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """What the scan reached, per modality, and how much of it could be read.
+
+    A map that lists only the files it understood looks complete while hiding
+    the rest, so opaque formats are counted here rather than dropped.
+    """
+    by_path: dict[str, dict[str, Any]] = {}
+    for page in pages:
+        path = str(page.get("path") or "")
+        if path and path not in by_path:
+            by_path[path] = page
+    per_modality: dict[str, dict[str, int]] = {}
+    for page in by_path.values():
+        mod = str(page.get("modality") or "other")
+        row = per_modality.setdefault(mod, {"files": 0, "read": 0, "opaque": 0})
+        row["files"] += 1
+        if str(page.get("stance") or "") == "insufficient":
+            row["opaque"] += 1
+        else:
+            row["read"] += 1
+    ordered = dict(sorted(per_modality.items(), key=lambda kv: -kv[1]["files"]))
+    files = len(by_path)
+    opaque = sum(r["opaque"] for r in per_modality.values())
+    return {
+        "files_indexed": files,
+        "files_seen": structure.get("total_seen") or files,
+        "truncated": bool(structure.get("truncated")),
+        "readable": files - opaque,
+        "opaque": opaque,
+        "modalities": ordered,
+        "extensions": dict(list((structure.get("extensions") or {}).items())[:16]),
+        "total_bytes": structure.get("total_bytes"),
+    }
+
+
 def _provenance_summary(
     morphemes: list[dict[str, Any]],
     enrichment: dict[str, Any],
@@ -213,6 +251,7 @@ def build_context_map(
             }
         )
     prov_block = _provenance_summary(morphemes or [], enrichment or {})
+    coverage = _coverage(structure or {}, pages or [])
     visual_hi = _visual_summary(visual_worlds or [], evidence, claims)
     g_nodes = []
     for n in (graph or {}).get("nodes") or []:
@@ -267,6 +306,16 @@ def build_context_map(
     for m in morph_hi[:6]:
         if m.get("explanation"):
             pack_lines.append(f"- {m['explanation']}")
+    pack_lines += ["", "## coverage (every file, including the unreadable ones)"]
+    pack_lines.append(
+        f"- files: {coverage['files_indexed']} indexed / {coverage['files_seen']} seen"
+        + ("  [TRUNCATED — raise --max-files]" if coverage["truncated"] else "")
+    )
+    pack_lines.append(f"- readable: {coverage['readable']}  opaque: {coverage['opaque']}")
+    for mod, row in list(coverage["modalities"].items())[:12]:
+        pack_lines.append(
+            f"  - {mod}: {row['files']} file(s), {row['read']} read, {row['opaque']} opaque"
+        )
     pack_lines += ["", "## provenance"]
     pack_lines.append(
         "- degrees: "
@@ -302,6 +351,7 @@ def build_context_map(
         "visual": visual_hi,
         "morphemes": morph_hi,
         "provenance": prov_block,
+        "coverage": coverage,
         "graph": g_nodes,
         "claims": claims,
         "evidence": list(dict.fromkeys(evidence))[:80],

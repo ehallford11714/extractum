@@ -27,7 +27,15 @@ _KIND_FAMILY = {
     "page": "context",
     "image": "context",
     "video": "context",
+    "audio": "context",
     "text": "context",
+    "notebook": "context",
+    "document": "context",
+    "archive": "taxon",
+    "dataset": "taxon",
+    "model": "taxon",
+    "asset": "taxon",
+    "binary": "taxon",
     "morpheme": "flow",
     "world": "taxon",
     "shot": "taxon",
@@ -186,6 +194,24 @@ def _try_codeevolve(root: Path, *, max_commits: int) -> dict[str, Any] | None:
         return {"backend": "codeevolve-failed", "error": str(exc)[:400]}
 
 
+_FILE_KIND = {
+    "image": "image",
+    "video": "video",
+    "audio": "audio",
+    "text": "text",
+    "pdf": "text",
+    "code": "file",
+    "notebook": "notebook",
+    "office": "document",
+    "archive": "archive",
+    "data": "dataset",
+    "model": "model",
+    "font": "asset",
+    "binary": "binary",
+    "other": "file",
+}
+
+
 def construct_graph(
     root: Path,
     *,
@@ -206,18 +232,11 @@ def construct_graph(
     root = Path(root)
     g.add_node("project:root", "path", family="taxon", label=root.name, text=str(root), source="extractum")
 
-    for path in walk_files(root, max_files=800):
+    for path in walk_files(root, max_files=20000):
         rel = path.relative_to(root).as_posix()
         mod = modality_of(path)
         nid = _nid("file", rel)
-        if mod == "image":
-            kind = "image"
-        elif mod == "video":
-            kind = "video"
-        elif mod in {"text", "pdf"}:
-            kind = "text"
-        else:
-            kind = "file"
+        kind = _FILE_KIND.get(mod, "file")
         stance = ""
         src = "fs"
         conf = None

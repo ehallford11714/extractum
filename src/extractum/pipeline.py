@@ -122,6 +122,7 @@ def analyze_project(
     fetch: Callable | None = None,
     max_commits: int = 80,
     max_nodes: int | None = None,
+    max_files: int = 20000,
     enrich: bool = True,
     visual: bool = True,
     visual_video: bool = True,
@@ -132,8 +133,8 @@ def analyze_project(
 ) -> dict[str, Any]:
     ref = resolve_project(spec)
     root = ref.root
-    structure = structure_index(root)
-    index = build_pageindex(root)
+    structure = structure_index(root, max_files=max_files)
+    index = build_pageindex(root, max_files=max_files)
     pages = list(index.get("pages") or [])
     _apply_captions(root, pages, captioner)
     visual_worlds: list[dict[str, Any]] = []
@@ -203,7 +204,16 @@ def analyze_project(
     return {
         "project": ref.to_dict(),
         "structure": structure,
-        "pageindex": {"page_count": len(pages)},
+        "pageindex": {
+            "page_count": len(pages),
+            "file_count": index.get("file_count"),
+            "truncated": index.get("truncated"),
+            "total_seen": index.get("total_seen"),
+            "modalities": index.get("modalities"),
+            "extensions": index.get("extensions"),
+            "unreadable": index.get("unreadable"),
+        },
+        "coverage": (cmap or {}).get("coverage"),
         "enrichment": enrichment,
         "provenance": {
             "degrees": degree_histogram(morphemes),
