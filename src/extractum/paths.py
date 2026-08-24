@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,6 +17,7 @@ SKIP_DIRS = {
     ".tox",
     "dist",
     "build",
+    "out",
     ".mypy_cache",
     ".pytest_cache",
     ".extractum",
@@ -38,6 +40,7 @@ DATA_EXT = {
     ".parquet", ".arrow", ".feather", ".avro", ".orc", ".npy", ".npz", ".h5", ".hdf5",
     ".pkl", ".pickle", ".db", ".sqlite", ".sqlite3", ".mat", ".sav", ".dta",
 }
+SEQUENCE_EXT = {".fa", ".fasta", ".fna", ".faa", ".ffn", ".frn", ".fas"}
 FONT_EXT = {".ttf", ".otf", ".woff", ".woff2", ".eot"}
 BINARY_EXT = {
     ".exe", ".dll", ".so", ".dylib", ".bin", ".o", ".a", ".lib", ".obj", ".class",
@@ -85,6 +88,8 @@ TEXT_EXT = {
     ".bib",
     ".org",
     ".adoc",
+    ".caption",
+    ".alt",
 }
 SIDECAR_EXT = {".txt", ".md", ".caption", ".alt"}
 
@@ -101,6 +106,7 @@ _EXT_MODALITY: list[tuple[frozenset[str], str]] = [
     (frozenset(OFFICE_EXT), "office"),
     (frozenset(ARCHIVE_EXT), "archive"),
     (frozenset(DATA_EXT), "data"),
+    (frozenset(SEQUENCE_EXT), "sequence"),
     (frozenset(FONT_EXT), "font"),
     (frozenset(MODEL_EXT), "model"),
     (frozenset(BINARY_EXT), "binary"),
@@ -111,6 +117,11 @@ _NAMED_TEXT = {
     "notice", "copying", "contributing", "codeowners", "procfile", "gemfile", "rakefile",
     "vagrantfile", "jenkinsfile", "brewfile", "pipfile", "justfile", "cmakelists.txt",
 }
+
+
+def safe_visual_key(rel: str) -> str:
+    """Stable folder name for one image or clip under `.extractum/visual/`."""
+    return re.sub(r"[^a-zA-Z0-9._-]+", "_", rel)[:80]
 
 
 def store_dir(root: Path) -> Path:

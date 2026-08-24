@@ -25,7 +25,7 @@ _HTML_IMG = re.compile(r"<img\b[^>]*>", re.I)
 _HTML_ATTR = re.compile(r"\b(alt|src)\s*=\s*[\"']([^\"']*)[\"']", re.I)
 _SENTENCE = re.compile(r"[^.!?\n]{0,300}[.!?]")
 
-_TEXTUAL = {"text", "code", "pdf", "markdown"}
+_TEXTUAL = {"text", "code", "pdf", "markdown", "notebook"}
 
 
 def _norm_target(target: str) -> str:

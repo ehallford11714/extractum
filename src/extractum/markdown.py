@@ -42,12 +42,48 @@ def render_context_md(
         f"**Domain:** `{tpath}`" + (f"  stance=`{stance}`" if stance else ""),
         f"**Net:** {graph.get('node_count', len(nodes))} nodes · {graph.get('edge_count', len(edges))} edges · backend `{graph.get('backend') or 'extractum'}`",
         "",
-        "## How to use",
+        "## How to read this",
         "",
-        "Load this file as the complete context graph net. Cite node `id` values as evidence. "
-        "Do not invent why a line exists; silent git records and unlabeled images are `insufficient`. "
-        "Literature nodes bolster search vocabulary — they are not proof a project file exists. "
-        "Falsifier: not in index / insufficient.",
+        "This is the complete net. Each node below is one section: id, kind/family/label, "
+        "source/stance, text, then its outgoing edges. `neighbors: _(none)_` means no edges "
+        "**out** — something may still point in.",
+        "",
+        "**Ids are addresses.** Read them before you traverse:",
+        "",
+        "```text",
+        "page:<path>#L<a>-<b>    path and line range — open the file directly",
+        "page:<path>#p<n>        page n of an image or PDF",
+        "page:<path>#L<a>-<b>    also a FASTA record (header + measured bases)",
+        "web:<source>:<id>       peripheral / validation (degree 3, not a project file)",
+        "morpheme:<rule>:<stem>  the word, and the rule that found it",
+        "visual:<slug>:…         asset path with non-alphanumerics as `_`",
+        "file:<path> · path:<path> · policy:<name> · domain:<label>",
+        "symbol:<path>:<qualname>  a definition — open path at that name",
+        "entry:<name> · package:<name> · cycle:<n>",
+        "```",
+        "",
+        "Do not start from RAG or PageIndex. "
+        "**Traversals.** Load `.extractum/context_map.md` first — that is the briefing "
+        "for this project; every explanation in it comes from these files. "
+        "What a change will touch: `file:*` reverse-`imports` (the predict section). "
+        "Where a name is defined: `file:*` `defines` → `symbol:*`. "
+        "What a file imports: `file:*` `imports` → `file:*`. "
+        "What a function calls: `symbol:*` `calls` → `symbol:*`. "
+        "Where a term is used: `morpheme:*` `same_morpheme` → page ids. "
+        "What a file says in order: `file:*` `contains` → page, then `next_page`. "
+        "What a FASTA file encodes: `file:*` `encodes` → sequence page. "
+        "What a picture showed: load `.extractum/visual/<asset>/context_map.md` first, "
+        "then `file:*` `depicts` → page, and `visual:<slug>:world` for the scene.",
+        "",
+        "**Do not misread.** A morpheme is a word, not a topic — `ident:str` and `ident:def` are "
+        "language, not subject matter. Source lists cap at 6, so corroboration is a floor, not a "
+        "total. `retrieved` and `same_morpheme` are one fact in two directions, not two witnesses. "
+        "`insufficient` is a finding with a reason attached — quote it rather than guessing around it.",
+        "",
+        "Cite node `id` values as evidence. Do not invent why a line exists; silent git records and "
+        "unlabeled images are `insufficient`. Literature nodes bolster search vocabulary — they are "
+        "not proof a project file exists. Web nodes validate shared terms — they do not "
+        "prove sequence identity. Falsifier: not in index / insufficient.",
         "",
         "## Families",
         "",

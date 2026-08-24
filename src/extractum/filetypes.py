@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from extractum.paths import looks_binary, modality_of
+from extractum.sequence import looks_fasta
 
 _SAMPLE = 8192
 
@@ -130,6 +131,16 @@ def sniff(path: Path) -> FileType:
             looks_binary(head),
             size,
             mismatch=_mismatch(by_ext, modality),
+        )
+
+    if looks_fasta(head):
+        return FileType(
+            "sequence",
+            "fasta",
+            "magic",
+            False,
+            size,
+            mismatch=_mismatch(by_ext, "sequence"),
         )
 
     binary = looks_binary(head)

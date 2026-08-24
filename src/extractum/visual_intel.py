@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from extractum.paths import IMAGE_EXT, VIDEO_EXT, store_dir
+from extractum.paths import IMAGE_EXT, VIDEO_EXT, safe_visual_key, store_dir
 from extractum.video_physics import FALSIFIER, GROUND_Y, SCHEMA, analyze_clip
 
 VISUAL_POLICIES = (
@@ -30,7 +30,7 @@ VISUAL_POLICIES = (
 
 
 def _safe_key(rel: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9._-]+", "_", rel)[:80]
+    return safe_visual_key(rel)
 
 
 def _try_altervision() -> Any | None:
@@ -476,6 +476,37 @@ def _build_clip_graph(
     return graph
 
 
+def _insufficient_visual_map(rel: str, modality: str, reason: str, *, budget: int = 4000) -> dict[str, Any]:
+    pack = "\n".join(
+        [
+            f"# extractum visual scaffold — {rel}",
+            f"modality: {modality}  stance: insufficient",
+            f"reason: {reason}",
+            "",
+            "## scene",
+            f"- insufficient: {reason}",
+            "",
+            f"Falsifier: {FALSIFIER}.",
+            "This map is the scaffold for the asset. Complete net: `context.md` beside it.",
+        ]
+    )
+    return {
+        "schema": SCHEMA,
+        "path": rel,
+        "modality": modality,
+        "stance": "insufficient",
+        "reason": reason,
+        "budget": budget,
+        "chars": len(pack),
+        "falsifier": FALSIFIER,
+        "pack_md": pack,
+        "spine": {"modality": modality, "frames": 0, "objects": 0},
+        "objects": [],
+        "predictions": [],
+        "surroundings": {},
+    }
+
+
 def _clip_context_map(
     rel: str,
     obs: dict[str, Any],
@@ -484,13 +515,21 @@ def _clip_context_map(
     *,
     modality: str,
     budget: int = 4000,
+    caption: str = "",
+    caption_source: str = "",
 ) -> dict[str, Any]:
-    """Budgeted summary of the visual net. The complete net stays in the graph."""
+    """Scaffold for one image or clip — scene, surroundings, predicted motion.
+
+    A still has no motion evidence; the map is still the scene. A clip adds
+    shots, objects, and where those objects land in frame.
+    """
     key = _safe_key(rel)
     p = f"visual:{key}"
+    dest = f".extractum/visual/{key}"
     cam = obs.get("camera") or {}
     objects = obs.get("objects") or []
     preds = {pr.get("object"): pr for pr in obs.get("predictions") or []}
+    is_photo = modality == "photo" or int(obs.get("frames") or 0) <= 1
     evidence: list[str] = [f"{p}:world", f"{p}:e:camera"]
     claims: list[dict[str, Any]] = [
         {
@@ -499,16 +538,20 @@ def _clip_context_map(
             "falsifier": FALSIFIER,
         },
         {
-            "claim": f"Clip holds {len(obs.get('shots') or [])} shot(s) across {obs.get('frames')} sampled frames",
-            "evidence": [f"{p}:shot:0", f"{p}:world"],
+            "claim": (
+                f"Still frame — no motion evidence"
+                if is_photo
+                else f"Clip holds {len(obs.get('shots') or [])} shot(s) across {obs.get('frames')} sampled frames"
+            ),
+            "evidence": [f"{p}:world"],
             "falsifier": FALSIFIER,
         },
     ]
     object_rows: list[dict[str, Any]] = []
     for obj in objects:
-        oid = f"{p}:{obj['id']}"
+        oid = f"{p}:{obj.get('id') or obj.get('object') or 'object'}"
         evidence.append(oid)
-        pred = preds.get(obj["id"]) or {}
+        pred = preds.get(obj.get("id")) or obj.get("prediction") or {}
         object_rows.append(
             {
                 "id": oid,
@@ -527,20 +570,20 @@ def _clip_context_map(
                 },
                 "independent_of_camera": obj.get("independent"),
                 "supported": obj.get("supported"),
-                "permanence": (obj.get("permanence") or {}).get("state"),
+                "permanence": (obj.get("permanence") or {}).get("state") if isinstance(obj.get("permanence"), dict) else obj.get("permanence"),
                 "prediction": {
                     "mode": pred.get("mode"),
                     "horizon": pred.get("horizon"),
-                    "events": [e.get("kind") for e in pred.get("events") or []],
+                    "events": [e.get("kind") if isinstance(e, dict) else e for e in pred.get("events") or []],
                     "stance": pred.get("stance"),
                 },
-                "evidence": [oid, f"{p}:v:{obj['id']}", f"{p}:prediction:{obj['id']}"],
+                "evidence": [oid, f"{p}:v:{obj.get('id')}", f"{p}:prediction:{obj.get('id')}"],
             }
         )
         claims.append(
             {
                 "claim": f"{oid} moves as {obj.get('meaning')}; identity unobserved",
-                "evidence": [oid, f"{p}:v:{obj['id']}"],
+                "evidence": [oid, f"{p}:v:{obj.get('id')}"],
                 "falsifier": FALSIFIER,
             }
         )
@@ -548,48 +591,122 @@ def _clip_context_map(
         claims.append(
             {
                 "claim": f"{inter.get('a')} {inter.get('rel')} {inter.get('b')}",
-                "evidence": [f"{p}:{inter['id']}"],
+                "evidence": [f"{p}:{inter.get('id')}"],
                 "falsifier": FALSIFIER,
             }
         )
 
+    lighting = surroundings.get("lighting") or {}
+    if isinstance(obs.get("lighting"), dict):
+        lighting = {**lighting, **obs["lighting"]}
     pack = [
-        f"# extractum visual map — {rel} (not the complete net)",
-        f"modality: {modality}  backend: {obs.get('backend')}  frames: {obs.get('frames')}  fps: {obs.get('fps')}  duration: {obs.get('duration_s')}s",
-        f"shots: {len(obs.get('shots') or [])}  windows: {len(obs.get('windows') or [])}  cuts: {obs.get('cuts')}",
-        f"camera: {cam.get('meaning')} speed={cam.get('speed')} stability={cam.get('stability')} stance={cam.get('stance')}",
+        f"# extractum visual scaffold — {rel}",
+        f"modality: {modality}  backend: {obs.get('backend')}  frames: {obs.get('frames')}  "
+        f"fps: {obs.get('fps')}  duration: {obs.get('duration_s')}s  size: {obs.get('size') or surroundings.get('aspect')}",
+        f"camera: {cam.get('meaning')} speed={cam.get('speed')} stance={cam.get('stance')}",
         f"objects: {len(objects)}  movers: {len(obs.get('movers') or [])}  structures: {len(obs.get('structures') or [])}",
         "",
-        "motion labels are camera-relative; predictions are image-space (where the object lands in frame).",
+        "This map is the scaffold for the asset. Motion labels are camera-relative; "
+        "predictions are image-space (where a thing lands in frame). No metres.",
         "",
-        "## objects",
+        "## scene",
+        f"- space aspect={surroundings.get('aspect') or obs.get('aspect')} ground_y={GROUND_Y} units=image-normalized",
+        f"- lighting mean={lighting.get('mean')} stable={lighting.get('stable', lighting.get('mean') is not None)}",
     ]
+    if caption:
+        pack.append(f"- caption source=`{caption_source or 'attributed'}` — {caption[:160]}")
+    elif is_photo:
+        pack.append("- caption: insufficient until a vision model, sidecar, or project reference describes it")
+    if is_photo:
+        pack.append("- motion: insufficient — a single frame carries no track")
+
+    pack += ["", "## surroundings"]
+    regs = surroundings.get("regions") or []
+    if not regs:
+        pack.append("- insufficient: no spatial grid (decoder or OpenCV missing)")
+    for reg in regs[:9]:
+        pack.append(
+            f"- `{p}:{reg.get('id')}` {reg.get('label')} "
+            f"brightness={reg.get('brightness')} edges={reg.get('edge_density')}"
+            f"{' ground' if reg.get('ground') else ''}"
+        )
+    for sal in (surroundings.get("salient") or [])[:6]:
+        pack.append(f"- `{p}:{sal.get('id')}` salient uv={sal.get('uv')} stance=insufficient (a corner, not a thing)")
+
+    pack += ["", "## objects"]
     if not object_rows:
-        pack.append("- insufficient: no coherent motion clusters observed")
+        pack.append(
+            "- insufficient: no coherent motion clusters observed"
+            + (" — stills have no tracks" if is_photo else "")
+        )
     for row in object_rows[:10]:
-        k = row["kinematics"]
-        r = row["relative"]
+        k, r = row["kinematics"], row["relative"]
         pack.append(
             f"- `{row['id']}` {row['model']} motion={row['motion']} "
             f"speed_image={k.get('speed')} speed_rel_camera={r.get('speed')} "
-            f"heading={r.get('heading_deg')} supported={row['supported']} "
-            f"predict={row['prediction']['mode']} events={row['prediction']['events']}"
+            f"heading={r.get('heading_deg')} supported={row['supported']}"
         )
-    pack += ["", "## surroundings"]
-    for reg in (surroundings.get("regions") or [])[:9]:
-        pack.append(f"- `{p}:{reg['id']}` {reg['label']} brightness={reg['brightness']} edges={reg['edge_density']}")
+
+    pack += ["", "## predict (where it lands in frame)"]
+    pred_rows = obs.get("predictions") or []
+    if is_photo and not pred_rows:
+        pack.append("- insufficient: a still has no rollout — camera and objects stay at rest")
+    elif not pred_rows:
+        pack.append("- insufficient: no predicted trajectories")
+    for pr in pred_rows[:8]:
+        events = [e.get("kind") if isinstance(e, dict) else e for e in pr.get("events") or []]
+        pack.append(
+            f"- `{pr.get('object')}` mode={pr.get('mode')} events={events} stance={pr.get('stance')}"
+        )
+        for e in (pr.get("events") or [])[:3]:
+            if isinstance(e, dict):
+                pack.append(f"  - {e.get('kind')} t={e.get('t')} uv={e.get('uv')}")
+
+    pack += ["", "## camera"]
+    pack.append(
+        f"- `{p}:e:camera` {cam.get('meaning')} speed={cam.get('speed')} "
+        f"stability={cam.get('stability')} stance={cam.get('stance')}"
+    )
+    if is_photo or str(cam.get("stance") or "") == "insufficient":
+        pack.append(
+            f"- reason: {cam.get('reason') or ('a single frame carries no motion evidence' if is_photo else 'background agreement too low')}"
+        )
+
+    pack += ["", "## shots"]
+    if is_photo:
+        pack.append(f"- `{p}:shot:0` still · 1 frame")
+    elif not obs.get("shots"):
+        pack.append("- insufficient: no shot boundaries observed")
+    for shot in (obs.get("shots") or [])[:8]:
+        pack.append(
+            f"- `{p}:shot:{shot.get('index', shot.get('id', 0))}` "
+            f"frames={shot.get('start')}-{shot.get('end')} windows={shot.get('windows')}"
+        )
+
+    pack += ["", "## structures"]
+    structs = obs.get("structures") or []
+    if not structs:
+        pack.append("- insufficient: no static geometry clustered")
+    for st in structs[:6]:
+        pack.append(f"- `{p}:{st.get('id')}` {st.get('kind') or 'structure'} bbox={st.get('bbox')}")
+
     pack += ["", "## interactions"]
     if not obs.get("interactions"):
         pack.append("- insufficient: no shared-frame relations observed")
     for inter in (obs.get("interactions") or [])[:8]:
-        pack.append(f"- `{p}:{inter['id']}` {inter['a']} {inter['rel']} {inter['b']} d_min={inter['d_min']}")
+        pack.append(f"- `{p}:{inter.get('id')}` {inter.get('a')} {inter.get('rel')} {inter.get('b')} d_min={inter.get('d_min')}")
+
     pack += ["", "## physics"]
     pack.append(f"- gravity={(obs.get('physics') or {}).get('gravity')} stance=prior magnitude=insufficient")
     pack.append(f"- ground_y={GROUND_Y} stance=insufficient  scale=insufficient (image-normalized)")
     pack += ["", "## claims"]
     for c in claims[:12]:
-        pack.append(f"- {c['claim']}  evidence={','.join(c['evidence'][:3])}  falsifier={c['falsifier']}")
-    pack += ["", f"Falsifier: {FALSIFIER}.", "Complete net: `.extractum/context.md`."]
+        pack.append(f"- {c['claim']}  evidence={','.join(str(x) for x in (c['evidence'] or [])[:3])}  falsifier={c['falsifier']}")
+    pack += [
+        "",
+        f"Falsifier: {FALSIFIER}.",
+        f"Complete net: `{dest}/context.md`. This scaffold: `{dest}/context_map.md`.",
+    ]
     pack_md = "\n".join(pack)
     if len(pack_md) > budget:
         pack_md = pack_md[: budget - 40] + "\n…[truncated to budget]\n"
@@ -613,9 +730,9 @@ def _clip_context_map(
         },
         "world": {
             "size": obs.get("size"),
-            "aspect": obs.get("aspect"),
+            "aspect": obs.get("aspect") or surroundings.get("aspect"),
             "camera": cam,
-            "lighting": obs.get("lighting") or surroundings.get("lighting"),
+            "lighting": lighting,
             "space": {"ground_y": GROUND_Y, "regions": len(surroundings.get("regions") or [])},
         },
         "shots": obs.get("shots") or [],
@@ -630,7 +747,8 @@ def _clip_context_map(
         "claims": claims,
         "evidence": list(dict.fromkeys(evidence))[:80],
         "falsifier": FALSIFIER,
-        "complete_net": ".extractum/context.md",
+        "complete_net": f"{dest}/context.md",
+        "map": f"{dest}/context_map.md",
         "pack_md": pack_md,
     }
 
@@ -690,14 +808,15 @@ def extract_visual_context(
     frames, fps, meta = load_frames(path, max_frames=max_frames, target_fps=target_fps)
     modality = str(meta.get("modality") or "unknown")
     if not frames:
+        reason = str(meta.get("reason") or "no decodable frames")
         return {
             "schema": SCHEMA,
             "path": rel,
             "modality": modality,
             "stance": "insufficient",
-            "reason": meta.get("reason") or "no decodable frames",
+            "reason": reason,
             "graph": {"nodes": [], "edges": [], "node_count": 0, "edge_count": 0, "kinds": {}, "families": {}},
-            "context_map": {"stance": "insufficient", "falsifier": FALSIFIER, "path": rel},
+            "context_map": _insufficient_visual_map(rel, modality, reason, budget=budget),
             "backend": "none",
             "falsifier": FALSIFIER,
         }
@@ -714,11 +833,22 @@ def extract_visual_context(
         world["backend"] = "altervision"
         world["surroundings"] = surroundings
         world["graph"] = _prefix_altervision(rel, world)
-        cmap = dict(world.get("context_map") or {})
-        cmap["surroundings"] = surroundings
-        cmap["path"] = rel
-        cmap["modality"] = "video"
-        world["context_map"] = cmap
+        obs = world.get("observation") or {
+            "camera": (world.get("context_map") or {}).get("world", {}).get("camera") or {},
+            "objects": world.get("objects") or [],
+            "predictions": world.get("predictions") or [],
+            "interactions": world.get("interactions") or [],
+            "shots": world.get("shots") or [],
+            "windows": world.get("windows") or [],
+            "frames": world.get("frames"),
+            "fps": world.get("fps"),
+            "duration_s": world.get("duration_s"),
+            "backend": "altervision",
+        }
+        world["observation"] = obs
+        world["context_map"] = _clip_context_map(
+            rel, obs, surroundings, world.get("graph") or {}, modality="video", budget=budget
+        )
         world["probe"] = meta
         return world
 
@@ -931,6 +1061,43 @@ def link_visual_worlds(graph_payload: dict[str, Any], worlds: list[dict[str, Any
     graph_payload["edge_count"] = len(edges)
 
 
+def apply_page_caption(world: dict[str, Any], page: dict[str, Any] | None) -> dict[str, Any]:
+    """Rebuild the visual scaffold once a real caption exists.
+
+    Vision, sidecar, and project-reference captions count. The physics
+    summary written onto the page is not a caption.
+    """
+    if not page or not page.get("text"):
+        return world
+    src = str(page.get("source") or "")
+    if src.startswith("visual:") or src in {"", "pageindex", "fs", "filetype"}:
+        return world
+    if not (
+        src.startswith("reference:")
+        or src.startswith("sidecar")
+        or src.startswith("hf:")
+        or src.startswith("mock:")
+        or src.startswith("vision")
+    ):
+        return world
+    caption = str(page.get("text") or "").split("\n", 1)[0].strip()
+    if not caption or caption.startswith("[insufficient"):
+        return world
+    obs = world.get("observation")
+    if not obs:
+        return world
+    world["context_map"] = _clip_context_map(
+        str(world.get("path") or ""),
+        obs,
+        world.get("surroundings") or {},
+        world.get("graph") or {},
+        modality=str(world.get("modality") or "photo"),
+        caption=caption[:200],
+        caption_source=src,
+    )
+    return world
+
+
 def persist_visual_world(root: Path, world: dict[str, Any]) -> dict[str, str]:
     rel = str(world.get("path") or "unknown")
     dest = store_dir(root) / "visual" / _safe_key(rel)
@@ -942,9 +1109,30 @@ def persist_visual_world(root: Path, world: dict[str, Any]) -> dict[str, str]:
     cmap = world.get("context_map") or {}
     cmap_json.write_text(json.dumps(cmap, indent=2, default=str), encoding="utf-8")
     pack = str(cmap.get("pack_md") or "")
-    if pack:
-        cmap_md.write_text(pack, encoding="utf-8")
-    return {"physics": str(physics), "context_map": str(cmap_json), "context_map_md": str(cmap_md) if pack else ""}
+    if not pack:
+        stub = _insufficient_visual_map(rel, str(world.get("modality") or "unknown"), str(world.get("reason") or "no visual scaffold"))
+        pack = stub["pack_md"]
+        cmap = stub
+        world["context_map"] = stub
+    cmap_md.write_text(pack, encoding="utf-8")
+    net_path = dest / "context.md"
+    try:
+        from extractum.markdown import render_context_md
+
+        net = render_context_md(
+            world.get("graph") or {},
+            domain=world.get("domain") or {"label": f"visual/{world.get('modality')}", "type_path": ["visual"]},
+            root=rel,
+        )
+        net_path.write_text(net, encoding="utf-8")
+    except Exception:
+        net_path.write_text(pack, encoding="utf-8")
+    return {
+        "physics": str(physics),
+        "context_map": str(cmap_json),
+        "context_map_md": str(cmap_md),
+        "context_md": str(net_path),
+    }
 
 
 def analyze_visual_assets(
@@ -986,6 +1174,7 @@ __all__ = [
     "VISUAL_POLICIES",
     "analyze_visual_assets",
     "analyze_images_visual",
+    "apply_page_caption",
     "extract_visual_context",
     "link_visual_worlds",
     "load_frames",

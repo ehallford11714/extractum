@@ -117,14 +117,17 @@ extractum map .
 }
 ```
 
-The still is `insufficient` on camera and objects, and that is correct: one frame carries no motion evidence. It still contributes surroundings, lighting, and structure.
+The still is `insufficient` on camera and objects, and that is correct: one frame carries no motion evidence. It still gets a **visual scaffold** — scene, surroundings, objects, predicted landing — the same role the project map has for code. Motion stays `insufficient` with a reason; the map is not a one-liner.
 
 Artifacts per asset:
 
 ```text
 .extractum/visual/<asset>/physics.json      full observations
-.extractum/visual/<asset>/context_map.md    budgeted summary
+.extractum/visual/<asset>/context_map.md    visual scaffold — load this first
+.extractum/visual/<asset>/context.md        complete citeable visual net
 ```
+
+The project map's `## visual (physics + objects)` section points at these files. Do not treat that project heading as the complete visual briefing.
 
 Flags: `--no-visual` skips visual analysis entirely, `--no-video` keeps images but skips clips, `--visual-max-frames N` caps sampling.
 

@@ -297,6 +297,7 @@ def expand_search_terms(
     *,
     domain: dict[str, Any] | None = None,
     lit: dict[str, Any] | None = None,
+    peripheral: dict[str, Any] | None = None,
 ) -> list[str]:
     parts = [query]
     if domain:
@@ -306,5 +307,11 @@ def expand_search_terms(
         parts.extend(lit.get("expand_terms") or [])
         for rec in (lit.get("records") or [])[:6]:
             parts.append(str(rec.get("title") or ""))
+            parts.extend(rec.get("keywords") or [])
+    if peripheral:
+        parts.extend(peripheral.get("expand_terms") or [])
+        for rec in (peripheral.get("records") or [])[:6]:
+            parts.append(str(rec.get("title") or ""))
+            parts.append(str(rec.get("term") or ""))
             parts.extend(rec.get("keywords") or [])
     return unique_terms(parts, cap=32)

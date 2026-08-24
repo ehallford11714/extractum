@@ -127,3 +127,29 @@ def git_log(root: Path, *, max_commits: int = 80) -> list[dict]:
             }
         )
     return rows
+
+
+def git_file_churn(root: Path, *, max_commits: int = 80) -> list[dict]:
+    """Files that appear in the last N commits, with a count. No intent."""
+    if not (Path(root) / ".git").exists():
+        return []
+    proc = subprocess.run(
+        ["git", "-C", str(root), "log", f"--max-count={max_commits}", "--name-only", "--pretty=format:"],
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode != 0:
+        return []
+    counts: dict[str, int] = {}
+    for line in proc.stdout.splitlines():
+        rel = line.strip().replace("\\", "/")
+        if not rel or rel.startswith(".git/") or "/.git/" in rel:
+            continue
+        counts[rel] = counts.get(rel, 0) + 1
+    return [
+        {"path": path, "commits": n, "stance": "ok", "rule": "git.churn"}
+        for path, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:24]
+    ]

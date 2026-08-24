@@ -7,6 +7,7 @@ from extractum.video_physics import analyze_clip, detect_cuts, predict_object
 from extractum.visual_intel import (
     extract_visual_context,
     merge_visual_into_graph,
+    persist_visual_world,
     visual_morphemes_from_world,
 )
 
@@ -132,6 +133,16 @@ def test_photo_world_is_static_and_honest(tmp_path):
     for n in graph["nodes"]:
         if n["kind"] in {"object", "subject"}:
             assert n["stance"] == "insufficient"
+    pack = world["context_map"]["pack_md"]
+    assert "# extractum visual scaffold" in pack
+    assert "## scene" in pack
+    assert "## surroundings" in pack
+    assert "## predict" in pack
+    written = persist_visual_world(tmp_path, world)
+    dest = tmp_path / ".extractum" / "visual" / "still.png"
+    assert dest.joinpath("context_map.md").is_file()
+    assert dest.joinpath("context.md").is_file()
+    assert "context_md" in written
 
 
 def test_video_world_graph_and_morphemes(tmp_path):
@@ -156,6 +167,9 @@ def test_video_world_graph_and_morphemes(tmp_path):
     cmap = world["context_map"]
     assert cmap["chars"] <= cmap["budget"]
     assert cmap["falsifier"] == "not observed / insufficient"
+    assert "# extractum visual scaffold" in cmap["pack_md"]
+    assert "## scene" in cmap["pack_md"]
+    assert "## predict" in cmap["pack_md"]
 
     morphs = visual_morphemes_from_world(world)
     kinds = {m["kind"] for m in morphs}
@@ -246,6 +260,13 @@ def test_video_flows_into_project_graph_and_map(tmp_path, monkeypatch):
     per_asset = tmp_path / ".extractum" / "visual" / "assets_drop.mp4"
     assert (per_asset / "physics.json").is_file()
     assert (per_asset / "context_map.md").is_file()
+    assert (per_asset / "context.md").is_file()
+    asset_map = (per_asset / "context_map.md").read_text(encoding="utf-8")
+    assert "# extractum visual scaffold" in asset_map
+    assert "## scene" in asset_map
+    assert "## surroundings" in asset_map
+    assert "## predict" in asset_map
+    assert cmap["visual"][0].get("map") == ".extractum/visual/assets_drop.mp4/context_map.md"
 
     # The clip is indexed by what the pixels showed, not by its filename.
     page = next(n for n in graph["nodes"] if n["id"] == "page:assets/drop.mp4#p1")

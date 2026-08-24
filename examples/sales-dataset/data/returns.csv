@@ -1,0 +1,3 @@
+return_id,order_id,sku,qty,region,reason
+R-11,1011,WID-40,2,west,damaged_carton
+R-08,1008,WID-40,1,south,wrong_sku

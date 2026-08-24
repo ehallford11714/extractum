@@ -36,6 +36,43 @@ _STOP = {
     "under",
 }
 
+# Language surface, not project vocabulary. Ranking these tells you the
+# language, not the system.
+_LANG_STOP = _STOP | {
+    "def",
+    "class",
+    "function",
+    "async",
+    "return",
+    "import",
+    "from",
+    "export",
+    "const",
+    "let",
+    "var",
+    "pub",
+    "fn",
+    "self",
+    "this",
+    "none",
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "str",
+    "int",
+    "float",
+    "bool",
+    "list",
+    "dict",
+    "tuple",
+    "set",
+}
+
+_DECL = re.compile(
+    r"^\s*(?:async\s+)?(def|class|function|export|pub|fn|interface|type)\s+([A-Za-z_][A-Za-z0-9_]*)"
+)
+
 
 @dataclass
 class Morpheme:
@@ -63,6 +100,7 @@ def extract_morphemes(
     pages: list[dict[str, Any]],
     *,
     top_k: int = 80,
+    symbols: list[dict[str, Any]] | None = None,
 ) -> list[Morpheme]:
     counts: Counter[tuple[str, str]] = Counter()
     sources: dict[tuple[str, str], list[str]] = {}
@@ -70,7 +108,7 @@ def extract_morphemes(
 
     def add(kind: str, raw: str, src: str, w: float = 1.0, *, rule: str = "unknown") -> None:
         for tok in tokenize(raw):
-            if tok in _STOP or len(tok) < 3:
+            if tok in _LANG_STOP or len(tok) < 3:
                 continue
             key = (kind, tok)
             counts[key] += w
@@ -80,6 +118,15 @@ def extract_morphemes(
             applied = rules.setdefault(key, [])
             if rule not in applied:
                 applied.append(rule)
+
+    for s in symbols or []:
+        if s.get("private"):
+            continue
+        name = str(s.get("name") or "")
+        path = str(s.get("path") or "")
+        start = int(s.get("lineno") or 1)
+        end = int(s.get("end_lineno") or start)
+        add("ident", name, f"{path}#L{start}-{end}", 2.0, rule="ident.definition")
 
     for page in pages:
         src = str(page.get("id") or page.get("path") or "")
@@ -95,16 +142,16 @@ def extract_morphemes(
         if mod == "video":
             add("clip", text, src, 1.8, rule=_caption_rule(page))
         if mod == "code":
-            # A code page's heading is the symbol the indexer found in the
-            # file, so it is evidence from the text; only the bare stem falls
-            # back to the path.
-            if heading:
-                add("ident", heading, src, 1.4, rule="ident.declaration")
-            else:
-                add("ident", Path(path).stem, src, 1.4, rule="ident.module")
-            for ln in text.splitlines()[:80]:
-                if re.match(r"^\s*(def|class|function|export|pub|fn)\s+", ln):
-                    add("ident", ln, src, 1.5, rule="ident.declaration")
+            if not symbols:
+                decl = _DECL.match(heading) if heading else None
+                if decl:
+                    add("ident", decl.group(2), src, 1.4, rule="ident.declaration")
+                elif heading:
+                    add("ident", Path(path).stem, src, 1.4, rule="ident.module")
+                for ln in text.splitlines()[:80]:
+                    m = _DECL.match(ln)
+                    if m:
+                        add("ident", m.group(2), src, 1.5, rule="ident.declaration")
         else:
             add("label", heading, src, 1.1, rule="heading.text")
             for m in _PHRASE.findall(text[:4000]):

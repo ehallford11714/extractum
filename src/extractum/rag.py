@@ -10,10 +10,15 @@ from extractum.morpheme import Morpheme, extract_morphemes, persist_morphemes
 from extractum.pageindex import load_pageindex, search_pages
 
 
-def build_rag(root: Path, *, pages: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def build_rag(
+    root: Path,
+    *,
+    pages: list[dict[str, Any]] | None = None,
+    symbols: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     if pages is None:
         pages = list((load_pageindex(root).get("pages") or []))
-    morphs = extract_morphemes(pages)
+    morphs = extract_morphemes(pages, symbols=symbols)
     persist_morphemes(root, morphs)
     return {
         "morpheme_count": len(morphs),

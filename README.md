@@ -2,68 +2,372 @@
 
 # Extractum
 
-Native **search + context graph** for any project — **every file type** in the tree (code, docs, notebooks, office documents, images, video, archives, data, binaries). Agents load one absorbable net:
+Extractum runs **once on a specific project** and writes a briefing an agent
+can build from. It enriches that tree and returns the context and explanations
+**those files already contain**. It is not a chatbot over the repo, not a
+retriever you query again, and not a summary invented from the web.
 
-**`.extractum/context.md`** — complete graph (nodes, edges, families, domain, pages, morphemes with **provenance degrees**, image captions, **visual physics**, lit).
+If the project does not say it, Extractum does not say it. Gaps stay
+`insufficient`, with a reason.
 
-Open **`.extractum/graph.html`** to pan/zoom the same net. Compressed summary: `.extractum/context_map.md`.
+```powershell
+pip install -e .
+extractum graph . --viz
+```
 
-The graph does **not** invent git history. Silent records and unlabeled images stay `insufficient`. Literature bolsters *search context*, not fake project files.
+Then load **`.extractum/context_map.md`** and start at `## this project`.
 
-Optional provenance engine: [CodeEvolve](https://github.com/ehallford11714/codeevolve) (`pip install extractum[graph]`).
+Worked runs (code, CSV, images, mixed tree, cancer FASTA): **[docs/examples.md](docs/examples.md)**.
 
-## Install
+---
+
+## What it does
+
+An agent dropped on a strange tree needs a briefing, not a search box.
+
+Extractum walks **one root once**. It reads what can be read, types what
+cannot, and writes a cited map of **what those files already contain**:
+what the project is, what each name *is*, how the pieces fit, what causes
+what, and what the tree refuses to claim. PageIndex and RAG still run
+underneath. They feed the briefing. They are not the product.
+
+What it will **not** do:
+
+- Invent why a line exists, or what a commit “meant”
+- Treat a filename as a caption or as file contents
+- Convert pixels into metres, identities, or real-world gravity
+- Infer gene function or a clinical call from FASTA bases
+- Treat a paper from the web as proof a project file exists
+- Fill a gap silently — `insufficient` always carries a reason
+
+---
+
+## What one run writes
+
+| File | Role |
+| --- | --- |
+| **`.extractum/context_map.md`** | The briefing. Load this first. |
+| **`.extractum/context.md`** | The complete citeable net (every node, every edge) |
+| **`.extractum/model.json`** | Every import, symbol, call, entry, cycle |
+| **`.extractum/graph.html`** | Pan/zoom view of the same net |
+| **`.extractum/visual/<asset>/context_map.md`** | Per-image / per-clip scaffold |
+| **`.extractum/peripheral/latest.json`** | Grounded web hits (degree 3, not project files) |
+
+`context_map.md` is the briefing. Start at **`## this project`**. Every
+explanation line cites a page id from this root. Empty sections are omitted.
+Web sentences are marked `stance=external degree=3`.
+
+From the `brca-panel` example, after one run:
+
+```text
+## this project
+- This folder is a two-gene hereditary cancer panel …
+- BRCA1 is a caretaker gene that repairs DNA.
+
+## entities
+- `BRCA1` gene (symbol)
+- `NM_007294.4` transcript (accession)
+- `data/panel.fa#L1-3` sequence record length=80
+
+## grain
+- observed length=80 ≠ NCBI NM_007294.4 length=7088
+  — same name, not proven same molecule
+
+## causal
+- Germline BRCA1 mutations → hereditary breast and ovarian cancer
+- If BRCA1 is damaged by a mutation → DNA is not repaired …
+  stance=external degree=3
+
+## limits
+- FASTA header and bases were measured; function and identity were not
+
+## questions
+- answered: `BRCA1`, `NM_007294.4`, `TP53`, …
+- insufficient: pathogenicity or identity of these exact bases
+```
+
+A code tree adds the same layers (entries, hubs, packages) and then
+**`## predict`**: if `tokens.py` changes, these files move. That is a
+structural fact. It is not commit-intent.
+
+---
+
+## How Extractum works
+
+`extractum graph <project>` is one pipeline. Each stage only uses what the
+previous stage observed in that root. The product of the run is the
+**context map** — a semantic briefing of this tree, not a retrieval index.
+
+```text
+walk the tree
+    → type every file (bytes first)
+    → read what can be read into pages
+    → caption images / read clips as scenes
+    → second pass: let the project explain what a file alone could not
+    → parse structure (imports, symbols, calls, tests, entries)
+    → rank, classify domain from this tree
+    → optional web search: validate project terms (degree 3, not proof)
+    → extract meaning (overview, entities, roles, grain, schema,
+        composition, associations, mechanism, causal, limits, questions)
+    → write the briefing, the net, the model
+```
+
+An agent should:
+
+1. Load `.extractum/context_map.md`
+2. Start at `## this project`
+3. Read entities → grain → limits → questions before acting
+4. On a code tree, follow `## predict` before editing a hub
+5. Cite ids from `.extractum/context.md` only when the map already named them
+6. For an image or clip, load that asset's visual map first
+
+Do not start from `search` / `rag` / PageIndex.
+
+### The briefing (every tree)
+
+The same semantic layers run on code, tables, images, and sequences.
+A layer with nothing observed is omitted — not filled with `insufficient`
+noise, except where the gap itself is the finding (`## limits`, `## questions`).
+
+| Section | What it is |
+| --- | --- |
+| `## this project` | The tree's own opening sentences, cited |
+| `## entities` | Typed names: gene, accession, entry, function, asset |
+| `## semantics` | Definitions and observed FASTA deflines |
+| `## roles` | Function type: caretaker, hub, entry — not more sentences |
+| `## grain` | Observed vs named (80 nt ≠ NCBI 7088; entry → file; parquet typed not parsed) |
+| `## schema` | What columns and env keys *mean* |
+| `## elements` | The inventory: records, rows, sources, entries |
+| `## composition` | Part–whole: panel ⊃ records, package ⊃ files |
+| `## associations` | Imports, tests, “this name on this page is discussed by …” |
+| `## mechanism` | How (HR repair, call path) — not if→then |
+| `## causal` | Causes / prevents, only from prose that already states them |
+| `## limits` | What this tree does not claim |
+| `## questions` | What it answers, and what stays `insufficient` |
+
+Code trees then add architecture, **`## predict`**, symbols, entry, tests.
+Sequence trees add **`## sequences`**. When research ran, **`## peripheral`**
+prints the extract and URL, not “validates TERM”. Visual trees point at
+`.extractum/visual/<asset>/context_map.md`.
+
+Every row has a citation. External rows say `degree=3`. Causes are never
+inferred from bases or from pixels.
+
+### 1. Walk every file
+
+The scan reaches **every file under the root**, including the ones that cannot
+be read. Directories such as `.git`, `node_modules`, `.venv`, `dist`, `build`,
+`out`, and `.extractum` are skipped and counted. A cap (`--max-files`, default
+20,000) is never silent: a partial scan says `[TRUNCATED]`.
+
+A map that listed only the files it understood would look complete while hiding
+the rest. Coverage reports, per modality, how many files were `read` vs
+`opaque`.
+
+Walkthrough: **[docs/scanning.md](docs/scanning.md)**.
+
+### 2. Type by bytes, not by name
+
+An extension is a claim. Content is not. Files are sniffed by **magic number
+first**. A PNG named `notes.txt` is recorded as a PNG with
+`extension_mismatch`. The filename is never indexed as if it were the contents.
+
+| Modality | What Extractum does |
+| --- | --- |
+| `code`, `text`, `pdf` | Split into pages at declarations or headings |
+| `notebook` | Markdown + code cells |
+| `office` | Text runs from the zipped XML — no extra dependency |
+| `image`, `video` | Sidecar / vision caption + visual physics |
+| `archive` | Member listing |
+| `csv` / `.tsv` | Read as text (the rows become pages) |
+| `sequence` (`.fa` `.fasta` `.fna` `.faa`) | One page per FASTA record: header, length, alphabet, GC, prefix |
+| `parquet`, `npy`, `sqlite`, weights, fonts, binaries | Typed and measured only |
+
+Opaque pages state format, size, and structure, then
+`[insufficient: … carries no text to read]`.
+
+### 3. Read pages
+
+Code splits on `def` / `class` (and the equivalent in JS, Go, Rust, Java).
+Markdown splits on headings. CSV stays a table. Each page gets an **address**:
+
+```text
+page:src/authpkg/tokens.py#L1-12
+page:data/orders.csv#L1-13
+page:data/panel.fa#L1-3
+page:assets/lab-bench.png#p1
+```
+
+Ids are paths you can open, not handles to search for.
+
+### 4. Look at images and clips
+
+A filename is not a caption. Extractum will use, in order: a sidecar
+(`.caption` / `.txt` / `.alt`), a vision model if one is configured, then —
+in the second pass — alt text or a link in the project's own prose.
+
+Separately, each image or clip becomes a **visual world**: surroundings (a
+9-cell brightness map), camera motion, tracked objects, and a predicted
+landing in **image-normalized** units. A still is still a map; motion stays
+`insufficient` because one frame is not a track. A clip can predict
+`ground_contact`. `object:0` is a blob, not a named thing.
+
+Each asset writes its own scaffold:
+
+```text
+.extractum/visual/<asset>/context_map.md   ← load this first for that file
+.extractum/visual/<asset>/context.md
+.extractum/visual/<asset>/physics.json
+```
+
+The project map only points at these. Walkthrough: **[docs/visual.md](docs/visual.md)**.
+
+### 5. Second pass — the project explains itself
+
+The first pass reads each file **alone**. An unlabeled image or a parquet
+snapshot has nothing to go on and is honestly `insufficient`.
+
+Once every page is indexed, the **same project** may already describe that
+asset: `![warehouse packing station](assets/warehouse-floor.png)`, or
+`[columnar orders snapshot](data/orders.parquet)`. The second pass attaches
+that prose. The result is **`attributed`**, never `observed` — an author
+described the file; the bytes still were not parsed as a table or as pixels.
+
+Whatever still cannot be resolved keeps a **reason**:
+
+```text
+- resolved `data/orders.parquet` via link in `README.md#L1-15`
+- insufficient `orphan.png` — no vision model ran and nothing in the project describes it
+```
+
+That is the enrichment step. It does not fetch an explanation from outside
+the tree.
+
+Walkthrough: **[docs/provenance.md](docs/provenance.md)**.
+
+### 6. Build the structural model
+
+From the same files, Extractum parses what the language actually wrote:
+
+| Edge | Meaning | Stance |
+| --- | --- | --- |
+| `file → imports → file` | An import statement, resolved when the target exists | derived (not a runtime guarantee) |
+| `file → defines → symbol` | `def` / `class` / equivalent | observed: the name exists |
+| `symbol → calls → symbol` | A call whose name resolved | unresolved names stay `insufficient` |
+| `test → tests → file` | A test file imports a subject | coverage of subjects, not lines |
+| `entry → enters_at → symbol` | Console script or `__main__` | from packaging metadata |
+
+`## predict` is the **reverse import graph**: if `tokens.py` changes, these
+files move. That is a structural fact. It is not commit-intent, points-to, or
+CHA.
+
+Salience (PageRank on that graph) ranks hubs, leaves, packages, and which
+pages belong in the map.
+
+Walkthrough: **[docs/model.md](docs/model.md)**.
+
+### 7. Vocabulary, domain, optional literature
+
+Morphemes are **words**, not topics. `ident:def` is language, not subject
+matter. Each one carries a **degree** (how far it sits from the asset), the
+rule that built it, and a sentence that says what it does not establish.
+
+| Degree | Label | Meaning |
+| --- | --- | --- |
+| 0 | `observed` | read directly off the asset |
+| 1 | `derived` | computed from an observation by a fixed rule |
+| 2 | `attributed` | stated about the asset by another source in this tree |
+| 3 | `external` | carried in from outside the project |
+| — | `insufficient` | nothing observed supports this |
+
+Domain is classified from **this** README, these pages, these modalities.
+Optional literature (OpenAlex / Crossref / arXiv) only bolsters *search
+vocabulary*. A paper never proves a project file exists.
+
+When research is on, Extractum also runs a **peripheral** pass: it takes
+specific terms this tree already used (a FASTA accession, `BRCA1`, `OAuth`)
+and asks Wikipedia, Europe PMC, and NCBI whether those names exist on the
+public web. A hit is kept only if it shares that term. Stance is `external`
+(degree 3). No URL, or a page about something else, is dropped. A Wikipedia
+page about BRCA1 does not prove this FASTA is that locus. Offline
+(`EXTRACTUM_DISABLE_WEB=1`) stays `insufficient`.
+
+### 8. Extract meaning, then write the briefing
+
+From the pages, the structural model, and any grounded peripheral extracts,
+Extractum keeps only statements **about the subject** — not about Extractum.
+It types entities, records grain mismatches, harvests schema and composition,
+and copies causal language only when the prose already uses it.
+
+The map (`context_map.md`) is that briefing, budgeted. The net (`context.md`)
+is the same facts without the budget — one section per node, ids, edges.
+`graph.html` is that net to pan and zoom. `model.json` is the machine sidecar.
+
+PageIndex, RAG, and `search` remain available as **fallbacks**. Do not start
+there.
+
+How to read ids and edges: **[docs/reading-the-graph.md](docs/reading-the-graph.md)**.
+Worked maps: **[docs/examples.md](docs/examples.md)**.
+
+---
+
+## How to use it
 
 ```powershell
 pip install -e .
 pip install -e ".[dev]"      # pytest
-pip install -e ".[hf]"       # local SLM / vision (transformers, torch, huggingface_hub)
+pip install -e ".[hf]"       # local SLM / vision
 pip install -e ".[graph]"    # codeevolve>=0.25.0
-pip install -e ".[video]"    # opencv-python, numpy (visual physics)
+pip install -e ".[video]"    # opencv-python, numpy
 ```
 
 ```powershell
 python -m extractum providers
-python -m extractum graph .
-python -m extractum viz .
+python -m extractum graph . --viz
 ```
 
-Then open `.extractum/context.md` (agent net) and `.extractum/graph.html` (zoomable viz).
+`graph` and `map` **print the context map**. That markdown is the briefing.
+It is also written to `.extractum/context_map.md`. `--json` prints a machine
+summary instead.
 
-## CLI
+1. Read the printed map — start at `## this project`
+2. Use entities, grain, limits, and questions before you invent a next step
+3. Follow `## predict` before you edit a hub
+4. Cite ids from `.extractum/context.md` when the map names them
+5. For an image or clip, load `.extractum/visual/<asset>/context_map.md` first
+6. Optional: `.extractum/graph.html`
+
+Same Python as the MCP/IDE host. `EXTRACTUM_SKIP_HF=1` skips local models.
+Index, graph, and map work **offline**.
+
+### CLI
 
 ```text
 extractum ingest <path|owner/repo|url>
-extractum index
-extractum search "auth"
-extractum search --pageindex "auth"
-extractum rag "auth"
-extractum domain
-extractum research
-extractum graph --viz --out .extractum/context.md
-extractum map --budget 8000
+extractum graph --viz          # prints the context map
+extractum map --budget 8000    # same briefing
+extractum graph --json         # machine summary, not the map
 extractum viz --out .extractum/graph.html
 extractum visual assets/clip.mp4 --horizon 12
 extractum visual photo.jpg --full
+extractum search "auth"
+extractum rag "auth"
+extractum domain
+extractum research
 extractum providers
 ```
 
-`graph` / `map` / `viz` take `--max-files N`, `--no-visual`, `--no-video`, `--visual-max-frames N`, `--no-enrich`.
+`graph` / `map` / `viz` take `--max-files N`, `--no-visual`, `--no-video`,
+`--visual-max-frames N`, `--no-enrich`.
+
+`search` / `rag` / `--pageindex` are internals and fallbacks, not the briefing.
+
+---
 
 ## Whole-directory scan
 
-Every file under the root is indexed, **including the ones that cannot be read**. A map listing only the files it understood looks complete while hiding the rest.
-
-| Modality | Read as |
-| --- | --- |
-| `code`, `text`, `pdf` | text, split at declarations or headings |
-| `notebook` (`.ipynb`) | markdown + code cells |
-| `office` (`.docx .pptx .xlsx .odt`) | text runs — no extra dependency |
-| `image`, `video` | caption + visual physics |
-| `archive` (`.zip .tar .whl`) | member listing |
-| `audio`, `data`, `model`, `font`, `binary` | typed and measured only |
-
-Files are typed by **magic number first**, so an extensionless blob lands in the right modality and a mislabeled one is reported rather than followed:
+Every file under the root is indexed, **including the ones that cannot be
+read**.
 
 ```text
 mislabeled.txt
@@ -71,114 +375,77 @@ png image · 108B · extension says .txt, bytes say png
 [insufficient: png carries no text to read]
 ```
 
-Opaque files record the format, size, and structure that really were observed — never the filename as a stand-in for content:
-
 ```text
 release.zip
 zip archive · 208B · 2 member(s): bin/tool, LICENSE
 [insufficient: zip carries no text to read]
 ```
 
-The map reports coverage per modality, so you can see how much of the tree reached the graph:
-
 ```text
 ## coverage (every file, including the unreadable ones)
 - files: 42 indexed / 42 seen
 - readable: 34  opaque: 8
-  - code: 28 file(s), 28 read, 0 opaque
-  - archive: 1 file(s), 0 read, 1 opaque
 ```
 
-Truncation is never silent — a capped scan says `[TRUNCATED — raise --max-files]`.
-
-Walkthrough: **[docs/scanning.md](docs/scanning.md)**.
-
-## Provenance degrees
-
-Every morpheme records **how far it sits from the asset it describes**, the rule that built it, and what it does not establish.
-
-| Degree | Label | Meaning |
-| --- | --- | --- |
-| 0 | `observed` | read directly off the asset |
-| 1 | `derived` | computed from an observation by a fixed rule |
-| 2 | `attributed` | stated about the asset by another source |
-| 3 | `external` | carried in from outside the project |
-| — | `insufficient` | nothing observed supports this |
-
-```text
-`class` (ident): derived (degree 1) — tokenized a declaration line from source text
-read from the file; a single source, so nothing corroborates it.
-A declaration proves the name exists, not what it is for.
-```
-
-Corroboration counts distinct **files**, not repeats — one source ten times is still one source.
-
-### Second pass
-
-Records that come back `insufficient` are revisited once the whole project is indexed, because prose elsewhere may already describe an asset that could not be read alone:
-
-```text
-- second pass: resolved=2 unresolved=1
-  - resolved `assets/dash.png` via link in `README.md#L1-9`
-  - resolved `assets/flow.png` via alt in `README.md#L1-9`
-  - insufficient `assets/orphan.png` — no vision model ran and nothing in the project describes this image
-```
-
-Resolved assets become `attributed`, never `observed` — an author described the image; the pixels still were not read. Whatever stays unresolved gains a **reason**, so the gap is actionable rather than silent.
-
-Walkthrough: **[docs/provenance.md](docs/provenance.md)**.
+---
 
 ## Visual intelligence
 
-Images and clips are read as **scenes**, not filenames. Extractum samples frames, separates camera motion from subject motion, tracks what moves, and predicts where it goes.
+Images and clips are **scenes**, not filenames.
 
 ```text
 world → shot → window → { camera, object → { velocity, prediction, contact }, structure, interaction }
 ```
 
-- **Surroundings** — 9-region spatial map, lighting, salient points
-- **Shots / cuts** — histogram-correlation boundaries, per-window timeline
-- **Camera** — consensus of background tracks (`camera.rest` / `pan` / `tilt` / `push`)
-- **Objects** — coherent-motion clusters, kinematics, `object.fall` / `rise` / `traverse` / `rest`, HOG people
-- **Prediction** — ballistic / linear / rest rollout with ground contact
-- **Interactions** — approaching, separating, co-moving pairs
+Speeds are **frame fractions per second**, never m/s. With `altervision`
+installed, clips route to it; otherwise the native OpenCV path runs. Without
+OpenCV, Extractum falls back to a coarse grid and marks the reading
+`insufficient`.
 
-Per asset, Extractum writes `.extractum/visual/<asset>/physics.json` and `context_map.md`; the subgraph merges into the project net under the file node via `depicts`.
+![Extractum at work](docs/extractum-at-work.png)
 
-Motion labels are **camera-relative**; predictions are **image-space** (where a thing lands in frame). With `altervision` installed, clips route to it; otherwise the native OpenCV path runs. Without `opencv-python`, Extractum degrades to a NumPy grid estimate and marks results `insufficient`.
-
-Walkthrough with real output: **[docs/visual.md](docs/visual.md)**.
-
-`--provider auto|openai|anthropic|grok|kimi|openrouter|custom` plus `--model`, `--api-key`, `--base-url`.
-
-**auto:** local SLM/vision if device RAM/GPU allow; else first configured cloud key. `EXTRACTUM_SKIP_HF=1` forces skip. Index/graph/map work **offline** (heuristic).
+---
 
 ## Providers
 
-Env keys (never commit `.env`): `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY` / `GROK_API_KEY`, `MOONSHOT_API_KEY` / `KIMI_API_KEY`, `OPENROUTER_API_KEY`. Copy `examples/models.json` to `.extractum/models.json` (`slm`, `embed`, `vision` ids). Gated HF models: `HF_TOKEN` / `HUGGING_FACE_HUB_TOKEN` (fail closed if missing).
+`--provider auto|openai|anthropic|grok|kimi|openrouter|custom` plus `--model`,
+`--api-key`, `--base-url`.
 
-Azure/Google are not in CodeEvolve’s catalog, so Extractum does not invent them.
+**auto:** local SLM/vision if device RAM/GPU allow; else the first configured
+cloud key. Env keys (never commit `.env`): `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY`, `XAI_API_KEY` / `GROK_API_KEY`, `MOONSHOT_API_KEY` /
+`KIMI_API_KEY`, `OPENROUTER_API_KEY`. Copy `examples/models.json` to
+`.extractum/models.json`. Gated HF models need `HF_TOKEN`. Azure/Google are
+not in CodeEvolve’s catalog, so Extractum does not invent them.
 
-## Viz (zoom)
+Optional provenance engine: [CodeEvolve](https://github.com/ehallford11714/codeevolve)
+(`pip install extractum[graph]`).
+
+---
+
+## Viz
 
 `graph.html` is self-contained (inline SVG + JS, **no CDN, no npm**).
 
 - Wheel zoom, drag pan
-- Buttons: **+** / **−** / **Fit** / **Reset**
+- **+** / **−** / **Fit** / **Reset**
 - Click a node: id, kind, label, source, neighbors
 - Kind checkboxes filter the net
 
+---
+
 ## Honesty
 
-- No chaos/Lyapunov claims
 - No invented “why this line exists”
-- Image filename is not a caption (`insufficient` until a vision model, sidecar, or project prose describes it)
-- Frequency is not evidence — a morpheme whose every source is unresolved stays `insufficient`
-- A resolved caption is `attributed`, never `observed`; the pixels were not read
-- Unresolved records carry a stated reason, never a silent gap
-- An unreadable file records its format and size, never its filename as content
-- A truncated scan says so; coverage counts opaque files rather than dropping them
-- Lit `informed_by` / `cites` domain nodes only — never proof a file exists
-- Pixels give no metric scale: speeds are frame fractions per second, never m/s, and `g` is never asserted
-- A tracked blob is not an identity — objects stay `object:N` unless a detector names them
-- When no background majority agrees, camera and objects go `insufficient` rather than guessing
+- Image filename is not a caption
+- Frequency is not evidence
+- A resolved caption is `attributed`, never `observed`
+- Unresolved records carry a stated reason
+- An unreadable file records format and size, never its name as content
+- A truncated scan says so
+- Literature cites domain nodes only — never proof a file exists
+- Pixels give no metric scale; `g` is never asserted
+- A tracked blob is not an identity
+- When no background majority agrees, camera and objects go `insufficient`
+
+Agent loop: **[AGENTS.md](AGENTS.md)**.

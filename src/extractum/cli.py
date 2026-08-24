@@ -19,6 +19,31 @@ def _print(obj: Any) -> None:
     sys.stdout.write(json.dumps(obj, indent=2, default=str) + "\n")
 
 
+def _emit_context_map(result: dict[str, Any], *, json_mode: bool) -> None:
+    """The briefing is the product. Print it, do not hide it behind graph stats."""
+    cmap = result.get("map") or {}
+    pack = str(cmap.get("pack_md") or "")
+    path = str(result.get("context_map") or ".extractum/context_map.md")
+    if json_mode:
+        _print(
+            {
+                "context_map": path,
+                "chars": cmap.get("chars"),
+                "domain": result.get("domain"),
+                "coverage": result.get("coverage"),
+                "peripheral": result.get("peripheral"),
+                "context_md": result.get("context_md"),
+                "viz": result.get("viz"),
+                "pack_md": pack,
+            }
+        )
+        return
+    if pack and not pack.endswith("\n"):
+        pack += "\n"
+    sys.stdout.write(pack or "insufficient: no context map was written\n")
+    sys.stderr.write(f"wrote {path}\n")
+
+
 def _spec(args: argparse.Namespace) -> str:
     return getattr(args, "spec", None) or args.repo or "."
 
@@ -26,7 +51,7 @@ def _spec(args: argparse.Namespace) -> str:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="extractum",
-        description="Native project search and context graphs for agents.",
+        description="Run once on a project. Prints the context map — the briefing.",
     )
     p.add_argument("--repo", default=None, help="Project path, owner/name, or GitHub URL")
     p.add_argument("--provider", default="auto")
@@ -59,18 +84,20 @@ def main(argv: list[str] | None = None) -> int:
     res.add_argument("spec", nargs="?", default=None)
     res.add_argument("--domain", dest="domain_q", default=None)
 
-    gr = sub.add_parser("graph", help="Build context graph; writes context.md")
+    gr = sub.add_parser("graph", help="Print the context map; write the briefing and the net")
     gr.add_argument("spec", nargs="?", default=None)
     gr.add_argument("--viz", action="store_true", help="Also write graph.html")
     gr.add_argument("--no-research", action="store_true")
     gr.add_argument("--max-nodes", type=int, default=None)
     gr.add_argument("--md-budget", type=int, default=None)
+    gr.add_argument("--json", action="store_true", help="Print a machine summary instead of the map")
 
-    mp = sub.add_parser("map", help="Compressed context map (also refreshes context.md)")
+    mp = sub.add_parser("map", help="Print the context map (same briefing as graph)")
     mp.add_argument("spec", nargs="?", default=None)
     mp.add_argument("--budget", type=int, default=8000)
     mp.add_argument("--md-budget", type=int, default=None)
     mp.add_argument("--no-research", action="store_true")
+    mp.add_argument("--json", action="store_true", help="Print a machine summary instead of the map")
 
     vz = sub.add_parser("viz", help="Interactive zoomable graph HTML")
     vz.add_argument("spec", nargs="?", default=None)
@@ -126,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
         if not asset.is_file():
             sys.stderr.write(f"not a file: {asset}\n")
             return 2
+        from extractum.visual_intel import persist_visual_world
+
         world = extract_visual_context(
             asset,
             rel=asset.name,
@@ -134,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
             horizon=int(args.horizon),
             budget=int(args.budget),
         )
+        written = persist_visual_world(Path.cwd(), world)
         if args.full:
             _print(world)
         else:
@@ -155,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
                     ],
                     "interactions": cmap.get("interactions"),
                     "pack_md": cmap.get("pack_md"),
+                    "written": written,
                 }
             )
         return 0
@@ -201,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
         _print(result.get("domain"))
         return 0
     if args.cmd == "research":
-        _print(result.get("lit"))
+        _print({"lit": result.get("lit"), "peripheral": result.get("peripheral")})
         return 0
     if args.cmd == "index":
         _print(result.get("pageindex"))
@@ -209,33 +240,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "viz":
         _print({"viz": result.get("viz"), "context_md": result.get("context_md")})
         return 0
-    if args.cmd == "map":
-        _print(
-            {
-                "map_chars": (result.get("map") or {}).get("chars"),
-                "coverage": result.get("coverage"),
-                "enrichment": result.get("enrichment"),
-                "provenance": result.get("provenance"),
-                "visual": (result.get("map") or {}).get("visual"),
-                "context_md": result.get("context_md"),
-                "viz": result.get("viz"),
-            }
-        )
-        return 0
-    if args.cmd == "graph":
-        g = result.get("graph") or {}
-        _print(
-            {
-                "backend": g.get("backend"),
-                "node_count": g.get("node_count"),
-                "edge_count": g.get("edge_count"),
-                "kinds": g.get("kinds"),
-                "coverage": result.get("coverage"),
-                "visual": (result.get("visual") or {}).get("assets"),
-                "context_md": result.get("context_md"),
-                "viz": result.get("viz"),
-            }
-        )
+    if args.cmd in {"map", "graph"}:
+        _emit_context_map(result, json_mode=bool(getattr(args, "json", False)))
         return 0
     return 1
 

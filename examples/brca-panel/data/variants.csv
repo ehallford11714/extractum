@@ -1,0 +1,3 @@
+gene,accession,hgvs_c,consequence,note
+BRCA1,NM_007294.4,c.68_69del,frameshift,teaching row — not a clinical call
+TP53,NM_000546.6,c.524G>A,missense,teaching row — not a clinical call

@@ -1,0 +1,127 @@
+{
+  "summary/BRCA1": {
+    "type": "standard",
+    "title": "BRCA1",
+    "extract": "Breast cancer type 1 susceptibility protein is a protein that in humans is encoded by the BRCA1 gene. BRCA1 is a caretaker gene (responsible for repairing DNA), a type of tumor suppressor gene. If BRCA1 is damaged by a BRCA1 mutation, damaged DNA is not repaired properly, and this increases the risk for breast cancer.",
+    "content_urls": {
+      "desktop": {
+        "page": "https://en.wikipedia.org/wiki/BRCA1"
+      }
+    }
+  },
+  "summary/TP53": {
+    "type": "standard",
+    "title": "P53",
+    "extract": "p53, also known as tumor protein p53, TP53, cellular tumor antigen p53, or transformation-related protein 53 (TRP53) is a regulatory transcription factor protein that is often mutated in human cancers. Hence TP53 is classified as a tumor suppressor gene. p53 prevents genome mutation. p53 has been described as the guardian of the genome.",
+    "content_urls": {
+      "desktop": {
+        "page": "https://en.wikipedia.org/wiki/P53"
+      }
+    }
+  },
+  "term=NM_007294.4": {
+    "header": {"type": "esearch", "version": "0.3"},
+    "esearchresult": {"count": "1", "idlist": ["1732746264"]}
+  },
+  "term=NM_000546.6": {
+    "header": {"type": "esearch", "version": "0.3"},
+    "esearchresult": {"count": "1", "idlist": ["1808862652"]}
+  },
+  "id=1732746264": {
+    "header": {"type": "esummary", "version": "0.3"},
+    "result": {
+      "uids": ["1732746264"],
+      "1732746264": {
+        "uid": "1732746264",
+        "caption": "NM_007294",
+        "title": "Homo sapiens BRCA1 DNA repair associated (BRCA1), transcript variant 1, mRNA",
+        "accessionversion": "NM_007294.4",
+        "slen": 7088,
+        "organism": "Homo sapiens",
+        "updatedate": "2026/06/04"
+      }
+    }
+  },
+  "id=1808862652": {
+    "header": {"type": "esummary", "version": "0.3"},
+    "result": {
+      "uids": ["1808862652"],
+      "1808862652": {
+        "uid": "1808862652",
+        "caption": "NM_000546",
+        "title": "Homo sapiens tumor protein p53 (TP53), transcript variant 1, mRNA",
+        "accessionversion": "NM_000546.6",
+        "slen": 2512,
+        "organism": "Homo sapiens",
+        "updatedate": "2025/11/21"
+      }
+    }
+  },
+  "europepmc_brca1": {
+    "resultList": {
+      "result": [
+        {
+          "id": "7545954",
+          "source": "MED",
+          "pmid": "7545954",
+          "doi": "10.1126/science.7545954",
+          "title": "A strong candidate for the breast and ovarian cancer susceptibility gene BRCA1",
+          "pubYear": "1994",
+          "journalTitle": "Science",
+          "abstractText": "A strong candidate for the 17q-linked BRCA1 gene. The predicted protein is 1863 amino acids."
+        }
+      ]
+    }
+  },
+  "europepmc_tp53": {
+    "resultList": {
+      "result": [
+        {
+          "id": "12085209",
+          "source": "MED",
+          "pmid": "12085209",
+          "doi": "10.1038/sj.onc.1205614",
+          "title": "The IARC TP53 database: new online mutation analysis and recommendations to users",
+          "pubYear": "2002",
+          "journalTitle": "Oncogene",
+          "abstractText": "The IARC TP53 database compiles TP53 mutations in human cancers."
+        }
+      ]
+    }
+  },
+  "openalex.org": {
+    "results": [
+      {
+        "id": "https://openalex.org/W1963945445",
+        "display_name": "A strong candidate for the breast and ovarian cancer susceptibility gene BRCA1",
+        "publication_year": 1994,
+        "primary_location": {
+          "landing_page_url": "https://doi.org/10.1126/science.7545954",
+          "source": {"display_name": "Science"}
+        }
+      },
+      {
+        "id": "https://openalex.org/W2152061234",
+        "display_name": "The IARC TP53 database: new online mutation analysis and recommendations to users",
+        "publication_year": 2002,
+        "primary_location": {
+          "landing_page_url": "https://doi.org/10.1038/sj.onc.1205614",
+          "source": {"display_name": "Oncogene"}
+        }
+      }
+    ]
+  },
+  "api.crossref.org": {
+    "message": {
+      "items": [
+        {
+          "title": ["A strong candidate for the breast and ovarian cancer susceptibility gene BRCA1"],
+          "DOI": "10.1126/science.7545954",
+          "URL": "https://doi.org/10.1126/science.7545954",
+          "issued": {"date-parts": [[1994]]},
+          "container-title": ["Science"]
+        }
+      ]
+    }
+  }
+}

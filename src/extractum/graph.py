@@ -15,6 +15,7 @@ POLICIES = (
     ("policy:insufficient-if-silent", "Do not invent why a line exists when the record is silent."),
     ("policy:no-chaos", "Do not claim chaos or Lyapunov exponents from git history."),
     ("policy:lit-not-project-history", "Literature bolsters search context; it is not evidence a project file exists."),
+    ("policy:web-not-observed", "Web hits are peripheral context; they are not observed project files and do not prove sequence identity."),
     ("policy:falsifier-required", "Claims need evidence ids; else falsifier: not in index / insufficient."),
 )
 
@@ -62,12 +63,18 @@ _KIND_FAMILY = {
     "hippocampus": "context",
     "surface": "flow",
     "permanence": "context",
-    "audio": "flow",
     "lit": "knowledge",
+    "web": "knowledge",
+    "sequence": "taxon",
     "policy": "knowledge",
     "authority": "knowledge",
     "claim": "knowledge",
     "query": "context",
+    "symbol": "taxon",
+    "module": "taxon",
+    "package": "taxon",
+    "entry": "taxon",
+    "cycle": "context",
 }
 
 
@@ -205,6 +212,7 @@ _FILE_KIND = {
     "office": "document",
     "archive": "archive",
     "data": "dataset",
+    "sequence": "sequence",
     "model": "model",
     "font": "asset",
     "binary": "binary",
@@ -218,8 +226,11 @@ def construct_graph(
     pages: list[dict[str, Any]] | None = None,
     morphemes: list[dict[str, Any]] | None = None,
     visual_worlds: list[dict[str, Any]] | None = None,
+    model: dict[str, Any] | None = None,
     domain: Any = None,
     lit: dict[str, Any] | None = None,
+    peripheral: dict[str, Any] | None = None,
+    meaning: dict[str, Any] | None = None,
     rag: dict[str, Any] | None = None,
     query: str = "",
     max_commits: int = 80,
@@ -295,6 +306,8 @@ def construct_graph(
                 g.add_edge(fnode, _nid("page", pid), "depicts")
                 if page.get("source"):
                     g.add_edge(fnode, _nid("page", pid), "captioned_by")
+            if page.get("modality") == "sequence":
+                g.add_edge(fnode, _nid("page", pid), "encodes")
 
     pages_sorted = sorted(pages or [], key=lambda p: (str(p.get("path")), int(p.get("page") or 0)))
     prev: str | None = None
@@ -386,11 +399,45 @@ def construct_graph(
                 g.add_edge(dlabel, lid, "informed_by")
                 g.add_edge(dlabel, lid, "cites")
 
+    for rec in (peripheral or {}).get("records") or []:
+        wid = str(rec.get("id") or "")
+        if not wid:
+            continue
+        g.add_node(
+            wid,
+            "web",
+            family="knowledge",
+            label=str(rec.get("title") or wid),
+            text=str(rec.get("snippet") or rec.get("title") or ""),
+            source=str(rec.get("source") or "web"),
+            confidence=rec.get("confidence"),
+            stance=str(rec.get("stance") or "external"),
+            meta={
+                "url": rec.get("url"),
+                "year": rec.get("year"),
+                "venue": rec.get("venue"),
+                "term": rec.get("term"),
+                "role": rec.get("role"),
+                "degree": rec.get("degree") or 3,
+            },
+        )
+        if domain:
+            d = domain.to_dict() if hasattr(domain, "to_dict") else dict(domain)
+            dlabel = _nid("domain", d.get("label") or "unknown")
+            if dlabel in g.nodes:
+                g.add_edge(dlabel, wid, "informed_by")
+        page_id = str(rec.get("page") or "")
+        if page_id:
+            pn = _nid("page", page_id)
+            if pn in g.nodes:
+                g.add_edge(wid, pn, "validates_term")
+
     if query:
         extra = expand_search_terms(
             query,
             domain=domain.to_dict() if hasattr(domain, "to_dict") else domain,
             lit=lit,
+            peripheral=peripheral,
         )
         qid = _nid("query", query[:40])
         g.add_node(qid, "query", family="context", label=query, text=" ".join(extra[:12]), source="search")
@@ -421,6 +468,10 @@ def construct_graph(
             if pid in g.nodes:
                 g.add_edge(pid, cid, "parent_of")
 
+    if model:
+        _merge_model(g, model)
+    _merge_meaning(g, meaning)
+
     def _finalize(backend: str) -> dict[str, Any]:
         out = g.to_dict(max_nodes=None)
         if visual_worlds:
@@ -446,6 +497,7 @@ def construct_graph(
             "lit_vs_files": "lit does not evidence project files",
             "visual_identity": "insufficient without a vision model",
             "visual_scale": "image-normalized units only",
+            "imports_not_runtime": "resolution is a rule, not a runtime guarantee",
             "no_chaos": True,
         }
         return out
@@ -473,3 +525,174 @@ def construct_graph(
     if persist:
         (store_dir(root) / "graph.json").write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
     return payload
+
+
+def _merge_model(g: Graph, model: dict[str, Any]) -> None:
+    """Hang the salient project model off the file spine.
+
+    graph.json is not the dump of every private helper. The full model lives
+    in model.json; the net only carries hubs, entries, cycles, and top symbols.
+    """
+    sal = model.get("salience") or {}
+    file_ranks = sal.get("file_ranks") or {}
+    keep_files = {h.get("path") for h in (sal.get("hubs") or [])[:10]}
+    keep_files.update(sal.get("untested") or [])
+    keep_symbols = set()
+    ranked_syms = sorted(
+        [s for s in (model.get("symbols") or []) if not s.get("private")],
+        key=lambda s: -float(file_ranks.get(s.get("path") or "") or 0),
+    )
+    for s in ranked_syms[:40]:
+        keep_symbols.add(str(s.get("id") or ""))
+    for e in (model.get("surface") or {}).get("entries") or []:
+        if e.get("symbol"):
+            keep_symbols.add(str(e["symbol"]))
+        if e.get("path"):
+            keep_files.add(str(e["path"]))
+
+    for row in model.get("imports") or []:
+        src = _nid("file", row.get("source"))
+        if row.get("kind") == "internal" and row.get("target"):
+            tgt = _nid("file", row.get("target"))
+            if src in g.nodes and tgt in g.nodes:
+                g.add_edge(src, tgt, "imports")
+        elif row.get("kind") == "third_party" and row.get("name"):
+            pkg = _nid("package", str(row["name"]).split(".", 1)[0])
+            g.add_node(
+                pkg,
+                "package",
+                family="taxon",
+                label=str(row["name"]).split(".", 1)[0],
+                source="import",
+                stance=str(row.get("stance") or "ok"),
+                meta={"kind": "third_party", "optional": row.get("optional")},
+            )
+            if src in g.nodes:
+                g.add_edge(src, pkg, "depends_on")
+
+    for i, cyc in enumerate((model.get("cycles") or [])[:8]):
+        members = list(cyc.get("members") or [])
+        cid = _nid("cycle", i)
+        g.add_node(
+            cid,
+            "cycle",
+            family="context",
+            label=" ↔ ".join(Path(m).name for m in members[:4]),
+            text=", ".join(members),
+            source="import.resolved",
+            stance="ok",
+        )
+        for m in members:
+            fn = _nid("file", m)
+            if fn in g.nodes:
+                g.add_edge(cid, fn, "in_cycle")
+
+    for s in model.get("symbols") or []:
+        sid = str(s.get("id") or "")
+        if sid not in keep_symbols:
+            continue
+        g.add_node(
+            sid,
+            "symbol",
+            family="taxon",
+            label=str(s.get("qualname") or s.get("name") or sid),
+            text=f"{s.get('kind')} {s.get('path')}:{s.get('lineno')}",
+            source="symbol.definition",
+            stance="ok",
+            meta={"path": s.get("path"), "lineno": s.get("lineno"), "kind": s.get("kind")},
+        )
+        fn = _nid("file", s.get("path"))
+        if fn in g.nodes:
+            g.add_edge(fn, sid, "defines")
+
+    for c in model.get("calls") or []:
+        caller, callee = str(c.get("caller") or ""), str(c.get("callee") or "")
+        if caller in g.nodes and callee in g.nodes:
+            g.add_edge(caller, callee, "calls")
+
+    for t in model.get("tests") or []:
+        src, tgt = _nid("file", t.get("source")), _nid("file", t.get("target"))
+        if src in g.nodes and tgt in g.nodes:
+            g.add_edge(src, tgt, "tests")
+
+    for e in (model.get("surface") or {}).get("entries") or []:
+        eid = str(e.get("id") or "")
+        if not eid:
+            continue
+        g.add_node(
+            eid,
+            "entry",
+            family="taxon",
+            label=str(e.get("name") or eid),
+            text=str(e.get("target") or ""),
+            source=str(e.get("rule") or "entry.console_scripts"),
+            stance=str(e.get("stance") or "ok"),
+            meta={"path": e.get("path"), "symbol": e.get("symbol")},
+        )
+        g.add_edge("project:root", eid, "contains")
+        if e.get("symbol") and e["symbol"] in g.nodes:
+            g.add_edge(eid, str(e["symbol"]), "enters_at")
+        elif e.get("path"):
+            fn = _nid("file", e["path"])
+            if fn in g.nodes:
+                g.add_edge(eid, fn, "enters_at")
+
+    for pkg in (sal.get("packages") or [])[:8]:
+        pid = _nid("package", pkg.get("name"))
+        g.add_node(
+            pid,
+            "package",
+            family="taxon",
+            label=str(pkg.get("name") or ""),
+            text=f"{pkg.get('size')} file(s)",
+            source="fs",
+            stance="ok",
+        )
+        for rel in (pkg.get("files") or [])[:20]:
+            fn = _nid("file", rel)
+            if fn in g.nodes:
+                g.add_edge(pid, fn, "contains")
+
+
+_MEANING_RELS = {
+    "associated_with",
+    "may_cause",
+    "describes",
+    "prevents",
+    "part_of",
+    "has_role",
+    "alias_of",
+    "grain_of",
+    "schema_of",
+    "mechanism",
+}
+
+
+def _resolve_meaning_nid(g: Graph, raw: str) -> str:
+    raw = str(raw or "")
+    if not raw:
+        return ""
+    if raw in g.nodes:
+        return raw
+    page = _nid("page", raw)
+    if page in g.nodes:
+        return page
+    file_n = _nid("file", raw)
+    if file_n in g.nodes:
+        return file_n
+    return ""
+
+
+def _merge_meaning(g: Graph, meaning: dict[str, Any] | None) -> None:
+    """Attach attributed associations and causes. Never `contains` a web node to a file."""
+    if not meaning:
+        return
+    for bucket in ("associations", "causal", "semantics"):
+        for row in meaning.get(bucket) or []:
+            rel = str(row.get("rel") or "")
+            if rel not in _MEANING_RELS:
+                continue
+            src = _resolve_meaning_nid(g, str(row.get("source") or ""))
+            tgt = _resolve_meaning_nid(g, str(row.get("target") or ""))
+            if src and tgt:
+                g.add_edge(src, tgt, rel)

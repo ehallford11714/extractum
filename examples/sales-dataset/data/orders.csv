@@ -1,0 +1,13 @@
+order_id,sku,qty,region,shipped_at,status
+1001,WID-10,4,west,2026-01-08,shipped
+1002,WID-10,2,east,2026-01-09,shipped
+1003,WID-22,1,west,2026-01-11,shipped
+1004,WID-10,8,south,2026-01-14,shipped
+1005,WID-40,3,east,2026-02-02,shipped
+1006,WID-22,5,north,2026-02-06,shipped
+1007,WID-10,2,west,2026-02-18,held
+1008,WID-40,1,south,2026-03-01,shipped
+1009,WID-22,6,east,2026-03-12,shipped
+1010,WID-10,3,north,2026-03-20,shipped
+1011,WID-40,2,west,2026-04-03,returned
+1012,WID-22,4,south,2026-04-15,shipped

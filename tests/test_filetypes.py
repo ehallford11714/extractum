@@ -27,6 +27,8 @@ def test_modality_covers_formats_that_used_to_fall_through():
     assert modality_of(Path("a.so")) == "binary"
     assert modality_of(Path("a.safetensors")) == "model"
     assert modality_of(Path("a.mp3")) == "audio"
+    assert modality_of(Path("a.fa")) == "sequence"
+    assert modality_of(Path("a.fasta")) == "sequence"
     assert modality_of(Path(".gitignore")) == "text"
     assert modality_of(Path("Jenkinsfile")) == "text"
 

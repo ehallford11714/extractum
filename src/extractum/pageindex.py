@@ -18,6 +18,7 @@ from extractum.paths import (
     scan_tree,
     store_dir,
 )
+from extractum.sequence import describe_record, parse_fasta
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+)$")
 _CODE_HEAD = re.compile(r"^\s*(def|class|function|export|pub|fn|interface|type)\s+")
@@ -251,6 +252,12 @@ def index_file(root: Path, path: Path) -> list[Page]:
             )
         ]
 
+    if ft.modality == "sequence" or ft.fmt == "fasta":
+        body = read_text(path)
+        if body is None:
+            return [_opaque_page(path, rel, ft)]
+        return _fasta_pages(rel, body)
+
     if ft.modality == "notebook":
         body = notebook_text(path)
         if body:
@@ -276,6 +283,46 @@ def index_file(root: Path, path: Path) -> list[Page]:
     if body is None:
         return [_opaque_page(path, rel, ft)]
     return split_text_pages(body, rel, ft.modality if ft.modality != "other" else mod)
+
+
+def _fasta_pages(rel: str, body: str) -> list[Page]:
+    """One page per FASTA record. Bases are measured; function is not."""
+    records = parse_fasta(body)
+    if not records:
+        return [
+            Page(
+                id=f"{rel}#p1",
+                path=rel,
+                page=1,
+                start=0,
+                end=0,
+                text=f"{rel}\n[insufficient: no FASTA records parsed]",
+                modality="sequence",
+                heading=Path(rel).name,
+                source="sequence:fasta",
+                stance="insufficient",
+                reason="no FASTA records parsed",
+            )
+        ]
+    pages: list[Page] = []
+    for i, rec in enumerate(records, 1):
+        heading = " ".join(p for p in (rec.gene, rec.accession) if p) or rec.header[:80]
+        pages.append(
+            Page(
+                id=f"{rel}#L{rec.start}-{rec.end}",
+                path=rel,
+                page=i,
+                start=rec.start,
+                end=rec.end,
+                text=describe_record(rec),
+                modality="sequence",
+                heading=heading,
+                source="sequence:fasta",
+                stance="ok",
+                reason="header is a label; bases were measured, function was not",
+            )
+        )
+    return pages
 
 
 def _opaque_page(path: Path, rel: str, ft: Any, *, members: list[str] | None = None) -> Page:

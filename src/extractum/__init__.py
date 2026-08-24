@@ -7,12 +7,16 @@ from extractum.enrich import collect_references, second_pass
 from extractum.filetypes import archive_listing, notebook_text, office_text, sniff
 from extractum.graph import construct_graph
 from extractum.ingest import resolve_project
+from extractum.meaning import build_meaning
+from extractum.model import build_model, model_summary
 from extractum.markdown import render_context_md, write_context_md
 from extractum.pageindex import build_pageindex, search_pages
 from extractum.pipeline import analyze_project
 from extractum.provenance import annotate_morphemes, degree_histogram, describe
 from extractum.rag import retrieve as rag_retrieve
+from extractum.peripheral import enrich_peripheral
 from extractum.research import research_domain
+from extractum.sequence import parse_fasta
 from extractum.route import list_providers, resolve_endpoint
 from extractum.video_physics import analyze_clip, predict_object
 from extractum.visual_intel import (
@@ -32,15 +36,20 @@ __all__ = [
     "annotate_morphemes",
     "archive_listing",
     "build_context_map",
+    "build_meaning",
+    "build_model",
     "build_pageindex",
+    "model_summary",
     "classify_domain",
     "collect_references",
     "construct_graph",
     "degree_histogram",
     "describe",
+    "enrich_peripheral",
     "extract_visual_context",
     "list_providers",
     "notebook_text",
+    "parse_fasta",
     "office_text",
     "predict_object",
     "probe_video",

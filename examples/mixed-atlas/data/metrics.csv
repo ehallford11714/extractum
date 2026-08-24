@@ -1,0 +1,4 @@
+day,region,latency_ms,errors
+2026-04-01,west,42,0
+2026-04-02,east,55,1
+2026-04-03,west,39,0

@@ -44,6 +44,7 @@ extractum map .
 | `video` | `.mp4 .mov .mkv` | visual physics |
 | `audio` | `.mp3 .wav .flac` | typed and measured only |
 | `archive` | `.zip .tar .gz .7z .whl` | member listing |
+| `sequence` | `.fa .fasta .fna .faa` | one page per FASTA record (header, length, alphabet, GC, prefix) |
 | `data` | `.parquet .npy .h5 .sqlite` | typed and measured only |
 | `model` | `.safetensors .onnx .pt .gguf` | typed and measured only |
 | `font`, `binary` | `.woff2`, `.exe .so .wasm` | typed and measured only |
@@ -100,6 +101,26 @@ misc/spec.docx    →  "Retention is ninety days"
 
 Office formats are zipped XML, so no extra dependency is needed. A container that yields nothing stays `insufficient` rather than producing an empty page.
 
+## 5b. FASTA becomes records, not a blob
+
+A `.fa` / `.fasta` file is `sequence`, not opaque `data`. Each record is a page
+with the defline, the measured length, the alphabet, GC for DNA/RNA, and an
+80-base prefix. A whole genome is not dumped. The header is a **label**:
+Extractum will not invent gene function from the bases, and it will not treat
+`>NM_007294.4 BRCA1` as a BLAST hit.
+
+```text
+data/panel.fa#L1-3
+BRCA1 NM_007294.4
+>NM_007294.4 BRCA1 Homo sapiens …
+length=80 alphabet=DNA gc=0.40
+ATGGATTTATCTGCTCTTCGCGTTGAAGAAGTACAAAATGTCATTAATGCTATGCAGAAA
+[insufficient: a FASTA header is a label; it is not a BLAST hit or a clinical call]
+```
+
+A `.txt` that starts with `>` and sequence characters is typed as FASTA by
+bytes, with `extension_mismatch`.
+
 ## 6. Truncation is always reported
 
 The scan caps at 20,000 files by default. A partial scan that does not say it is partial reads exactly like a complete one, so the flag travels with the results:
@@ -112,7 +133,7 @@ The scan caps at 20,000 files by default. A partial scan that does not say it is
 extractum map . --max-files 100000
 ```
 
-Directories that are always skipped — `.git`, `node_modules`, `.venv`, `__pycache__`, `dist`, `build`, `.extractum` — are counted in `skipped_dirs`.
+Directories that are always skipped — `.git`, `node_modules`, `.venv`, `__pycache__`, `dist`, `build`, `out`, `.extractum` — are counted in `skipped_dirs`.
 
 A file that raises while being read is recorded in `unreadable` and the scan continues; one bad file must not blank the rest of the tree.
 

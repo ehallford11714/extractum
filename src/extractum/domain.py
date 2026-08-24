@@ -52,6 +52,35 @@ PROJECT_ONTOLOGY: dict[str, Any] = {
         "ml": {"_kw": ("learning", "neural", "benchmark", "eval", "model")},
         "nlp": {"_kw": ("nlp", "language", "corpus", "token")},
         "papers": {"_kw": ("pdf", "abstract", "doi", "cite")},
+        "biology": {
+            "_kw": (
+                "fasta",
+                "gene",
+                "genome",
+                "protein",
+                "nucleotide",
+                "exon",
+                "refseq",
+                "accession",
+                "mutation",
+                "transcript",
+                "cds",
+            ),
+            "cancer": {
+                "_kw": (
+                    "cancer",
+                    "tumor",
+                    "tumour",
+                    "oncogene",
+                    "brca1",
+                    "brca2",
+                    "tp53",
+                    "carcinoma",
+                    "breast",
+                )
+            },
+            "sequence": {"_kw": ("fasta", "fastq", "alignment", "accession", "cds")},
+        },
     },
     "data": {
         "_kw": ("csv", "parquet", "dataset", "table", "schema", "dataframe", "etl", "warehouse"),
@@ -155,7 +184,13 @@ def classify_domain(
     image_frac = int(mods.get("image") or 0) / total
     text_frac = int(mods.get("text") or 0) / total
     code_frac = int(mods.get("code") or 0) / total
-    if image_frac >= 0.5:
+    seq_n = int(mods.get("sequence") or 0)
+    if seq_n:
+        scored.append(
+            (["research", "biology", "sequence"], 4.5 + 0.4 * seq_n, ["sequence-present"])
+        )
+        scored.sort(key=lambda x: -x[1])
+    elif image_frac >= 0.5:
         scored.insert(0, (["design", "images"], 3.0 + image_frac, ["image-majority"]))
     elif text_frac >= 0.6 and code_frac < 0.15:
         scored.insert(0, (["docs"], 3.0 + text_frac, ["text-majority"]))
