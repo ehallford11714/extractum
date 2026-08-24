@@ -16,6 +16,7 @@ Then load, in this order:
 3. **`.extractum/model.json`** — the full structural model (every import, symbol, call)
 
 PageIndex and RAG still run. They feed the scaffold. They are not what you start from.
+Deeper than the map: MCP `rlm_get` / `extractum repl` — do not paste `context.md`.
 
 ## What one run recovers
 
@@ -73,3 +74,5 @@ Ids stay addresses. `symbol:pkg/b.py:useful` is a path and a name — open the f
 ```powershell
 pytest tests/test_model.py -q
 ```
+
+`## predict` is the same fact MCP `rlm_predict` / REPL `predict(path)` return.

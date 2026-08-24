@@ -1,4 +1,4 @@
-"""Extractum — ingest any project into a searchable, honest context graph."""
+"""Extractum — one-shot project briefing, then an RLM REPL/MCP over that tree."""
 
 from extractum.__version__ import __version__
 from extractum.context_map import build_context_map
@@ -14,6 +14,8 @@ from extractum.pageindex import build_pageindex, search_pages
 from extractum.pipeline import analyze_project
 from extractum.provenance import annotate_morphemes, degree_histogram, describe
 from extractum.rag import retrieve as rag_retrieve
+from extractum.repl import Session, Store, open_session, tradeoffs
+from extractum.mcp.server import MCP_TOOLS, dispatch
 from extractum.peripheral import enrich_peripheral
 from extractum.research import research_domain
 from extractum.sequence import parse_fasta
@@ -40,6 +42,8 @@ __all__ = [
     "build_model",
     "build_pageindex",
     "model_summary",
+    "MCP_TOOLS",
+    "dispatch",
     "classify_domain",
     "collect_references",
     "construct_graph",
@@ -51,7 +55,11 @@ __all__ = [
     "notebook_text",
     "parse_fasta",
     "office_text",
+    "open_session",
     "predict_object",
+    "Session",
+    "Store",
+    "tradeoffs",
     "probe_video",
     "rag_retrieve",
     "render_context_md",

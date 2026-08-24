@@ -142,3 +142,6 @@ A file that raises while being read is recorded in `unreadable` and the scan con
 ```powershell
 pytest tests/test_filetypes.py -q
 ```
+
+The briefing lists coverage; the REPL/MCP `rlm_window` peek reports how large
+P is. Opaque files stay typed-and-measured, never stuffed as invented text.

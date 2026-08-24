@@ -5,21 +5,19 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "extractum"
 version = "0.1.0"
-description = "Universal project ingest: search, PageIndex, morpheme RAG, domain+lit, visual/video physics nets, multimodal context graph, compressed context map, and device-SLM vs cloud routing."
+description = "One-shot project briefing: an honest context map, then an RLM REPL/MCP so agents query the payload without stuffing it."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "ehallford11714" }]
 keywords = [
-  "context-graph",
-  "rag",
+  "context-map",
+  "briefing",
+  "rlm",
+  "mcp",
   "pageindex",
-  "morpheme",
-  "domain",
-  "literature",
-  "video",
-  "physics",
-  "world-model",
+  "provenance",
+  "visual",
 ]
 classifiers = [
   "License :: OSI Approved :: MIT License",
@@ -40,6 +38,7 @@ all = ["extractum[graph,pdf,images,video,hf,dev]"]
 
 [project.scripts]
 extractum = "extractum.cli:main"
+extractum-mcp = "extractum.mcp.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -7,6 +7,7 @@ extractum graph examples/auth-service --no-research
 ```
 
 Load `.extractum/context_map.md` first. `## predict` says what moves if `tokens.py` changes.
+Then `extractum repl examples/auth-service --exec "grep('OAuth')"` or MCP `rlm_grep` — do not paste `context.md`.
 
 ## Layout
 

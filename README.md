@@ -18,6 +18,7 @@ extractum graph . --viz
 Then load **`.extractum/context_map.md`** and start at `## this project`.
 
 Worked runs (code, CSV, images, mixed tree, cancer FASTA): **[docs/examples.md](docs/examples.md)**.
+How agents should query the payload: **[docs/MCP.md](docs/MCP.md)**, **[docs/rlm.md](docs/rlm.md)**, **[AGENTS.md](AGENTS.md)**.
 
 ---
 
@@ -120,6 +121,8 @@ An agent should:
 4. On a code tree, follow `## predict` before editing a hub
 5. Cite ids from `.extractum/context.md` only when the map already named them
 6. For an image or clip, load that asset's visual map first
+7. To go deeper, use MCP (`graph` → `rlm_window` → `rlm_grep` / `rlm_get` / `rlm_exec`) or `extractum repl` — do not paste `context.md` into the prompt
+8. MCP fetches land as REPL variables via `rlm_ingest`. Do not inject fetch bodies into the prompt
 
 Do not start from `search` / `rag` / PageIndex.
 
@@ -309,6 +312,16 @@ there.
 How to read ids and edges: **[docs/reading-the-graph.md](docs/reading-the-graph.md)**.
 Worked maps: **[docs/examples.md](docs/examples.md)**.
 
+| Doc | What it covers |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | MCP-first agent loop |
+| [docs/MCP.md](docs/MCP.md) | Cursor config, tools, ingest, resources |
+| [docs/rlm.md](docs/rlm.md) | Algorithm 1, VISTA, child routing |
+| [docs/scanning.md](docs/scanning.md) | Whole-tree scan, opaque files |
+| [docs/model.md](docs/model.md) | Imports, symbols, `## predict` |
+| [docs/provenance.md](docs/provenance.md) | Degrees, second pass, CodeEvolve caveat |
+| [docs/visual.md](docs/visual.md) | Images and clips as scenes |
+
 ---
 
 ## How to use it
@@ -336,9 +349,33 @@ summary instead.
 4. Cite ids from `.extractum/context.md` when the map names them
 5. For an image or clip, load `.extractum/visual/<asset>/context_map.md` first
 6. Optional: `.extractum/graph.html`
+7. Query the payload with MCP or `extractum repl . --exec "grep('TERM')"` — the net stays a variable
 
 Same Python as the MCP/IDE host. `EXTRACTUM_SKIP_HF=1` skips local models.
 Index, graph, and map work **offline**.
+
+### MCP (Cursor and other hosts)
+
+The host talks to Extractum as a **Recursive Language Model**: the briefing is a
+small window, the project payload is a REPL variable, and fetched documents
+never enter the prompt.
+
+This repo ships [`.cursor/mcp.json`](.cursor/mcp.json). Confirm
+`python -m extractum.mcp --help` in the same environment, then reload MCP.
+
+```powershell
+python -m extractum.mcp
+extractum mcp
+extractum mcp --jsonl    # tests / scripts
+```
+
+Native loop: `graph` → `rlm_window` → `rlm_grep` / `rlm_get` / `rlm_exec` /
+`rlm_query`. Ingest another server's body with `rlm_ingest` (handle + size,
+not the text). Archive bulky stdout with `rlm_dashboard` / `rlm_archive` /
+`rlm_recover` — recovery is **exact bytes**, not a summary.
+
+Install and tool catalog: **[docs/MCP.md](docs/MCP.md)**. Algorithm 1, VISTA,
+child routing: **[docs/rlm.md](docs/rlm.md)**.
 
 ### CLI
 
@@ -347,6 +384,11 @@ extractum ingest <path|owner/repo|url>
 extractum graph --viz          # prints the context map
 extractum map --budget 8000    # same briefing
 extractum graph --json         # machine summary, not the map
+extractum repl .               # root window: map + peek (payload stays on disk)
+extractum repl . --exec "grep('BRCA1')"
+extractum repl . --ingest bulky.json --dashboard
+extractum repl . --latency     # measured local costs vs stuffing the net
+extractum mcp                  # stdio MCP server (Cursor / other hosts)
 extractum viz --out .extractum/graph.html
 extractum visual assets/clip.mp4 --horizon 12
 extractum visual photo.jpg --full
@@ -361,6 +403,69 @@ extractum providers
 `--visual-max-frames N`, `--no-enrich`.
 
 `search` / `rag` / `--pageindex` are internals and fallbacks, not the briefing.
+
+### REPL: the payload is a variable
+
+Stuffing `context.md` into a larger window hits a physical limit. After
+`extractum graph`, the briefing is the **root window**. The pages, graph, and
+model load into a restricted Python REPL as `P` — not as prompt tokens.
+
+The root model writes code. It does not reread the net. Nested RLM depth is
+**1** (a depth-2 child overthinks). Bind the answer with `FINAL` / `FINAL_VAR`.
+
+```text
+hits = grep('BRCA1')          # ids + 80-char snippets
+row  = get(hits[0]['id'])     # one page, capped
+section('entities')           # meaning layer already in the map
+neighbors(row['id'])
+predict('src/auth.py')
+chunks = chunks(8000)         # partition P; farm slices, do not paste them
+rlm_query('…', ids=[...])     # quotes those ids; does not invent
+ingest('MCP', bulky)          # MCP/fetch body → variable, archived off-window
+dashboard()                   # VISTA: tokens / recency / access (no bodies)
+archive('B3')                 # lossless off-window store
+recover('B3', n=400)          # exact bytes, optionally sliced
+FINAL_VAR('hits')
+```
+
+Stdout is capped so a dump cannot refill the window. `rlm_query` / `llm_query`
+is **honest by default**: cited excerpts, not a paraphrase. There is no extra
+model unless you set `EXTRACTUM_RLM_SUBLM=1` (local child) or wire a cloud root
+that sees **quotes only**.
+
+**VISTA** (visible internal state) is proprioception: the agent sees per-block
+size and recency, then **archives** bulky stdout as exact files under
+`.extractum/repl/archive/`. Archiving is not summarization. `recover` restores
+the same checksum.
+
+**Context Window Lifecycle (CWL)** is LLM-free eviction of the REPL overlay
+(not of the map) when the agent does not archive in time:
+
+1. Strip reasoning traces (comment-only thoughts)
+2. Strip bulk outputs (`grep` / listings)
+3. Strip intermediate artifacts (`get`, syntax errors)
+4. Drop the oldest closed episode with no downstream dependents
+
+**Decocted experience** turns a miss or a truncated dump into a ~50-token
+lesson (`grep empty…`, `stdout truncated…`) instead of re-feeding the log.
+
+Run `extractum repl . --latency` for this tree's numbers. Typical shape:
+
+| Path | Cost | What you pay for |
+| --- | --- | --- |
+| Load `.extractum` | milliseconds | Disk, not a model |
+| `peek` / `grep` / `get` | milliseconds | Local Python |
+| VISTA archive / recover | milliseconds | Exact files |
+| CWL eviction | microseconds | Deterministic, no LLM |
+| Distill a failure | microseconds | Heuristic lesson, ~50 tokens |
+| Root time-to-first-token | scales with the **map** | ~2–12k tokens, not the net |
+| `rlm_query` (default) | milliseconds | Quoted slices already fetched |
+| Local child SLM | seconds | Opt-in (`EXTRACTUM_RLM_SUBLM=1`) |
+| Re-run `extractum graph` | seconds | Only when the tree changed |
+| Stuff `context.md` | TTFT scales with the net | Avoided |
+
+The map remains the briefing. The REPL is how you go deeper without looping
+or collapsing the window. Walkthrough: **[docs/rlm.md](docs/rlm.md)**.
 
 ---
 
@@ -419,7 +524,9 @@ cloud key. Env keys (never commit `.env`): `OPENAI_API_KEY`,
 not in CodeEvolve’s catalog, so Extractum does not invent them.
 
 Optional provenance engine: [CodeEvolve](https://github.com/ehallford11714/codeevolve)
-(`pip install extractum[graph]`).
+(`pip install extractum[graph]`). MCP `rlm_provenance` with `codeevolve=true`
+may attach git-derived degree-1 nodes. That is **not** observed file content
+and does not establish why a line exists.
 
 ---
 
@@ -447,5 +554,9 @@ Optional provenance engine: [CodeEvolve](https://github.com/ehallford11714/codee
 - Pixels give no metric scale; `g` is never asserted
 - A tracked blob is not an identity
 - When no background majority agrees, camera and objects go `insufficient`
+- MCP fetch bodies stay REPL variables (`rlm_ingest`); they do not enter the prompt
+- VISTA `recover` restores exact bytes, not a paraphrase
+- `rlm_query` quotes a slice or ids; it does not invent a summary
+- CodeEvolve provenance is degree 1 derived history, not why a line exists
 
-Agent loop: **[AGENTS.md](AGENTS.md)**.
+Agent loop: **[AGENTS.md](AGENTS.md)**. MCP: **[docs/MCP.md](docs/MCP.md)**.

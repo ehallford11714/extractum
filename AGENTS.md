@@ -2,13 +2,15 @@
 
 **Run once on a specific project.** The job is to enrich that tree and provide
 the context and explanations those files already contain. `extractum graph .`
-writes `.extractum/context_map.md` — start at `## this project`, then
-entities, semantics, roles, grain, schema, composition, associations,
-mechanism, causal, limits, and questions the files (or grounded peripheral
-pages) already state. Code trees then add architecture, predicted blast
-radius, symbols, entries, tests. That map is cleaner than starting from
-RAG or PageIndex. Load `.extractum/context.md` only
-to cite an id the map already pointed at. Open `.extractum/graph.html` to
+(or MCP tool `graph`) writes `.extractum/context_map.md` — start at
+`## this project`, then entities, semantics, roles, grain, schema, composition,
+associations, mechanism, causal, limits, and questions the files (or grounded
+peripheral pages) already state. Code trees then add architecture, predicted
+blast radius, symbols, entries, tests. That map is cleaner than starting from
+RAG or PageIndex.
+
+Load `.extractum/context.md` only to cite an id the map already pointed at.
+Do **not** paste the net into the prompt. Open `.extractum/graph.html` to
 pan/zoom. `.extractum/model.json` is the machine sidecar.
 
 ## Install
@@ -16,23 +18,44 @@ pan/zoom. `.extractum/model.json` is the machine sidecar.
 ```powershell
 pip install -e .
 python -m extractum --help
+python -m extractum.mcp --help
 ```
 
-Same Python as the MCP/IDE host. Optional: `pip install -e ".[hf]"` for local vision/SLM; `EXTRACTUM_SKIP_HF=1` to skip. `pip install -e ".[video]"` for visual physics on images and clips.
+Same Python as the MCP/IDE host. This repo ships [`.cursor/mcp.json`](.cursor/mcp.json).
+Optional: `pip install -e ".[hf]"` for local vision/SLM; `EXTRACTUM_SKIP_HF=1`
+to skip. `pip install -e ".[video]"` for visual physics on images and clips.
+`pip install -e ".[graph]"` for optional CodeEvolve provenance.
 
-## Loop
+## MCP-first loop (IDE hosts)
 
-1. `python -m extractum graph <project> --viz` — once per project (or after a large edit). The command **prints the context map**.
-2. Start at `## this project`. The same text is in `.extractum/context_map.md`.
-3. Follow `## predict` before you edit a hub
-4. Cite ids from `.extractum/context.md` when the map names them
-5. For an image or clip: `.extractum/visual/<asset>/context_map.md`, then that folder's `context.md`
-6. Optional: `.extractum/graph.html` — wheel zoom, +/−, Fit, Reset, click nodes
+The payload **P is never a tool result**. Resources expose the map and the
+VISTA dashboard, not P.
 
-Do not begin by calling `search` / `rag` / `--pageindex`. Those exist as internals and as fallbacks, not as the briefing.
+1. `graph` — once per project (cached unless `force=true`). Prints/writes the briefing.
+2. `rlm_window` — map + peek metadata + VISTA dashboard. Start at `## this project`.
+3. Follow `## predict` before you edit a hub.
+4. Deeper lookups: `rlm_grep` (ids + snippets) then `rlm_get` (one capped page).
+5. Stateful Python against P: `rlm_exec` (`grep`, `get`, `chunks`, `FINAL_VAR`).
+6. Quotes only: `rlm_query` (depth 1). Pass `ids` or a prompt with `Here is the chunk:`.
+7. External/MCP fetches: `rlm_ingest` — returns a handle, **not** the body. Slice `MCP` in `rlm_exec`.
+8. Overflow: `rlm_dashboard` → `rlm_archive` → `rlm_recover` (exact bytes).
+9. Stance: `rlm_provenance`. `codeevolve=true` is git-derived degree 1, not why a line exists.
 
-If `context.md` says `truncated=true`, also load `.extractum/context_net.md`.
+Do not begin by calling `search` / `rag` / `--pageindex`. Those exist as
+internals and as fallbacks, not as the briefing. Do not inject fetch bodies
+into the prompt.
 
+CLI equivalent when MCP is off:
+
+```powershell
+extractum graph <project> --viz
+extractum repl <project> --exec "grep('TERM')"
+```
+
+If `context.md` says `truncated=true`, also load `.extractum/context_net.md`
+via `rlm_get` / `get(id)` — still not as a paste.
+
+Catalog: [`docs/MCP.md`](docs/MCP.md). Algorithm 1: [`docs/rlm.md`](docs/rlm.md).
 Structure walkthrough: [`docs/model.md`](docs/model.md). Worked examples
 (code, CSV, images, mixed tree, cancer FASTA): [`docs/examples.md`](docs/examples.md).
 
@@ -133,6 +156,10 @@ Every morpheme carries `degree` (steps from the asset), `rules` (what built it),
 - Never convert visual speed to m/s or km/h — pixels carry no scale
 - `object:0` is a tracked blob, not a named thing; do not call it a person unless `human=true`
 - If `stance` is `insufficient`, say the clip was not resolvable rather than describing it anyway
+- MCP fetch bodies stay REPL variables (`rlm_ingest`); never paste them into the prompt
+- VISTA `recover` is exact bytes; do not treat an archive handle as a summary
+- `rlm_query` quotes; it does not invent. Nested RLM depth is 1
+- CodeEvolve nodes (when requested) are degree 1 derived from git, not observed bytes
 
 ## Providers
 

@@ -21,7 +21,7 @@ python examples/run_all.py
 
 Then open `examples/snapshots/<name>/context_map.md`. Live artifacts stay in
 each tree's `.extractum/` (gitignored). `snapshots/` is the committed copy.
-`brca-panel` uses recorded web responses in `examples/fixtures/brca-panel/`
-(outside the project tree) so the peripheral section is reproducible offline.
 
-Do not start from `search` / `rag`. Load the map first.
+Do not start from `search` / `rag`. Load the map first. Then query the payload
+with MCP (`rlm_window` → `rlm_grep`) or `extractum repl` — do not paste
+`context.md`.

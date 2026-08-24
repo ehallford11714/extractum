@@ -48,10 +48,88 @@ def _spec(args: argparse.Namespace) -> str:
     return getattr(args, "spec", None) or args.repo or "."
 
 
+def _cmd_repl(args: argparse.Namespace) -> int:
+    """Load persisted artifacts. Do not re-run the pipeline."""
+    from extractum.repl import open_session, tradeoffs
+
+    spec = _spec(args)
+    try:
+        root = resolve_project(spec).root
+    except Exception as exc:
+        sys.stderr.write(f"insufficient: {exc}\n")
+        return 2
+    session = open_session(root, budget=int(getattr(args, "budget", 2500) or 2500))
+    if not session.store.loaded():
+        sys.stderr.write("insufficient: no .extractum briefing — run extractum graph first\n")
+        return 2
+    if getattr(args, "evict", False):
+        session.evict()
+    ingest_path = getattr(args, "ingest", None)
+    if ingest_path:
+        p = Path(str(ingest_path))
+        if not p.is_file():
+            sys.stderr.write(f"insufficient: not a file: {p}\n")
+            return 2
+        info = session.ingest(str(getattr(args, "as_name", None) or "MCP"), p.read_text(encoding="utf-8", errors="replace"))
+        if getattr(args, "json", False) and not getattr(args, "exec_code", None) and not getattr(args, "latency", False):
+            _print(info)
+            return 0
+        sys.stderr.write(f"ingested {info.get('var')} block={info.get('block')} chars={info.get('chars')} (not in the window)\n")
+    if getattr(args, "dashboard", False) and not getattr(args, "exec_code", None) and not getattr(args, "latency", False):
+        _print(session.dashboard())
+        return 0
+    if getattr(args, "latency", False) and not getattr(args, "exec_code", None):
+        stats = tradeoffs(session)
+        if getattr(args, "json", False):
+            _print(stats)
+        else:
+            sys.stdout.write(
+                "\n".join(
+                    [
+                        "## latency (this tree, this disk)",
+                        f"- load store: {stats['load_store_ms']} ms",
+                        f"- peek: {stats['peek_ms']} ms",
+                        f"- grep: {stats['grep_ms']} ms",
+                        f"- get: {stats['get_ms']} ms",
+                        f"- CWL evict: {stats['cwl_evict_ms']} ms (LLM-free)",
+                        f"- root window: {stats['root_window_tokens']} tokens (the map)",
+                        f"- payload if stuffed: {stats['payload_tokens_if_stuffed']} tokens",
+                        f"- compression: {stats['compression']}×",
+                        f"- {stats['note']}",
+                        "",
+                    ]
+                )
+            )
+        return 0
+    code = getattr(args, "exec_code", None)
+    if code:
+        result = session.execute(code)
+        if getattr(args, "latency", False):
+            result = {**result, "tradeoffs": tradeoffs(session)}
+        if getattr(args, "json", False):
+            payload = dict(result)
+            if getattr(args, "window", False):
+                payload["view"] = session.root_view()
+            _print(payload)
+            return 0 if result.get("ok") else 1
+        sys.stdout.write(result.get("stdout") or "")
+        if not (result.get("stdout") or "").endswith("\n") and result.get("stdout"):
+            sys.stdout.write("\n")
+        if result.get("error"):
+            sys.stderr.write(str(result["error"]) + "\n")
+        if getattr(args, "window", False):
+            sys.stdout.write("\n" + session.root_view() + "\n")
+        return 0 if result.get("ok") else 1
+    sys.stdout.write(session.root_view() + "\n")
+    if not getattr(args, "window", False):
+        sys.stderr.write('query: extractum repl . --exec "grep(\'TERM\')"\n')
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="extractum",
-        description="Run once on a project. Prints the context map — the briefing.",
+        description="Run once on a project. Prints the context map — the briefing. Query the payload with `repl` or `mcp`.",
     )
     p.add_argument("--repo", default=None, help="Project path, owner/name, or GitHub URL")
     p.add_argument("--provider", default="auto")
@@ -129,6 +207,29 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("providers", help="List local SLM + cloud providers")
 
+    rp = sub.add_parser(
+        "repl",
+        help="Query the briefing via a restricted REPL (payload stays on disk, not in the prompt)",
+    )
+    rp.add_argument("spec", nargs="?", default=None)
+    rp.add_argument(
+        "--exec",
+        dest="exec_code",
+        default=None,
+        help="Python against the store: grep/get/section/neighbors/peek/predict",
+    )
+    rp.add_argument("--budget", type=int, default=2500, help="CWL overlay token budget (not the map)")
+    rp.add_argument("--window", action="store_true", help="Print the root window (map + peek + lessons)")
+    rp.add_argument("--latency", action="store_true", help="Print measured latency trade-offs")
+    rp.add_argument("--evict", action="store_true", help="Run CWL eviction, then print the window")
+    rp.add_argument("--json", action="store_true")
+    rp.add_argument("--ingest", default=None, help="Load a file into REPL variable MCP (archived, not in the prompt)")
+    rp.add_argument("--as", dest="as_name", default="MCP", help="Variable name for --ingest")
+    rp.add_argument("--dashboard", action="store_true", help="Print the VISTA proprioception ledger")
+
+    mcp_p = sub.add_parser("mcp", help="Stdio MCP server — RLM tools for Cursor and other hosts")
+    mcp_p.add_argument("--jsonl", action="store_true", help="Newline JSON instead of Content-Length framing")
+
     args = p.parse_args(argv)
     if args.provider:
         os.environ.setdefault("EXTRACTUM_AGENT_PROVIDER", args.provider)
@@ -142,6 +243,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "providers":
         _print(list_providers(args.repo))
         return 0
+
+    if args.cmd == "mcp":
+        from extractum.mcp.server import main as mcp_main
+
+        return mcp_main(["--jsonl"] if getattr(args, "jsonl", False) else [])
+
+    if args.cmd == "repl":
+        return _cmd_repl(args)
 
     spec = _spec(args)
     if args.cmd == "ingest":

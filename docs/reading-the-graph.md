@@ -17,8 +17,11 @@ answer real questions, and the misreadings the format invites.
 | `.extractum/context_net.md` | The uncapped net | `context.md` says `truncated: true` |
 | `.extractum/graph.json` | Machine sidecar | You are writing code against it, not reading it |
 | `.extractum/graph.html` | Pan/zoom view | A human is looking |
+| REPL / MCP | Payload as a variable (`P`, never the prompt) | Deeper than the map: `rlm_grep` / `extractum repl` |
 
 The map is a summary and says so in its first line. Do not cite it as the net.
+Do not paste `context.md` into the prompt. MCP resources expose the map and
+the VISTA dashboard, not P.
 
 ## 2. The shape of one node
 
@@ -175,3 +178,4 @@ extractum graph . --viz
 ```
 
 Then open `.extractum/context.md` and follow one morpheme to its pages.
+Or query without stuffing: `extractum repl . --exec "grep('TERM')"` / MCP `rlm_grep`.

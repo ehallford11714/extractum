@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "extractum": {
+      "command": "python",
+      "args": ["-m", "extractum.mcp"],
+      "env": {
+        "EXTRACTUM_SKIP_HF": "1",
+        "EXTRACTUM_DISABLE_WEB": "1",
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
+}

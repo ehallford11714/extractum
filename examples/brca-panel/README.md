@@ -17,6 +17,7 @@ teaching schema. They do not interpret these bases.
 
 ```text
 extractum graph examples/brca-panel
+extractum repl examples/brca-panel --exec "grep('BRCA1')"
 ```
 
 Recorded web responses used to snapshot this example live outside the tree

@@ -128,3 +128,7 @@ This is a health signal. Mostly `derived` means the vocabulary comes from the pr
 ```powershell
 pytest tests/test_provenance.py -q
 ```
+
+Optional CodeEvolve (`pip install extractum[graph]`, MCP `rlm_provenance`
+with `codeevolve=true`) attaches git-derived nodes at **degree 1**. Those
+nodes are not observed file content and do not establish why a line exists.

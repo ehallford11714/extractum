@@ -266,3 +266,6 @@ Full map: [`examples/snapshots/brca-panel/context_map.md`](../examples/snapshots
 
 Do not start from `search` / `rag`. Filename is not a caption. A pixel is not a
 metre. `insufficient` is a finding with a reason.
+
+After the map: MCP `rlm_window` / `extractum repl` to grep and get one id.
+Do not paste `context.md`. See [MCP.md](MCP.md) and [rlm.md](rlm.md).

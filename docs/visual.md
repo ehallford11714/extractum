@@ -128,6 +128,7 @@ Artifacts per asset:
 ```
 
 The project map's `## visual (physics + objects)` section points at these files. Do not treat that project heading as the complete visual briefing.
+Query a visual id the same way as any other: MCP `rlm_get` / REPL `get(id)` — do not paste the visual `context.md`.
 
 Flags: `--no-visual` skips visual analysis entirely, `--no-video` keeps images but skips clips, `--visual-max-frames N` caps sampling.
 

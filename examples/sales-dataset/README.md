@@ -10,6 +10,8 @@ The [columnar orders snapshot](data/orders.parquet) is the same rows in parquet
 extractum graph examples/sales-dataset --no-research
 ```
 
+Load `.extractum/context_map.md` first. Grep the CSV pages via REPL/MCP; do not paste `context.md`.
+
 CSV is text: headers and rows become pages. Parquet is `data` — opaque, then
 resolved from this README as `attributed` if the second pass can see the link.
 

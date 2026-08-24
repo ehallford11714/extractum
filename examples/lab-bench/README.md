@@ -12,6 +12,8 @@ extractum graph examples/lab-bench --no-research
 extractum visual examples/lab-bench/assets/lab-bench.png
 ```
 
+Load that asset's visual map first. Query ids with `rlm_get` / `get(id)`.
+
 `assets/drop.mp4` (written by `examples/run_all.py` when OpenCV is present) is
 the moving version of the orange sphere — that is where predicted landing
 comes from. A still only has scene and surroundings; motion stays `insufficient`.
